@@ -22,11 +22,16 @@ function request(names: string[]) {
 it("route keeps three-worker batching, request positions and mixed per-file outcomes/config details", async () => {
 	let active = 0;
 	let peak = 0;
+	// slow.md finishes only after an earlier result is in: a worker takes the
+	// 4th queued file (failed.md) only once it has pushed the result before it.
+	let releaseSlow!: () => void;
+	const slowGate = new Promise<void>((resolve) => { releaseSlow = resolve; });
 	const outcomeOf: Record<string, NotesImportError["outcome"]> = { "failed.md": "failed", "partial.md": "partial", "aborted.md": "aborted", "busy.md": "busy" };
 	extraction.importNotes = async ({ filePath }) => {
 		active++; peak = Math.max(peak, active);
 		try {
-			await new Promise((resolve) => setTimeout(resolve, filePath === "slow.md" ? 25 : 1));
+			if (filePath === "failed.md") releaseSlow();
+			await (filePath === "slow.md" ? slowGate : new Promise((resolve) => setTimeout(resolve, 1)));
 			if (filePath === "models.md") throw new ModelsNotConfiguredError(["cheap"]);
 			if (filePath === "key.md") throw new ProviderKeyMissingError("openai", ["cheap"]);
 			if (filePath in outcomeOf) throw new NotesImportError(outcomeOf[filePath]!, { nodes: 2, chains: 1 }, `synthetic ${filePath}`);
