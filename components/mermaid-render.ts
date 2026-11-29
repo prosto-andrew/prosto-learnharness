@@ -27,10 +27,15 @@
  *   Canvas and a temporary hidden DOM probe removed in `finally` (zero global
  *   mutable state).
  * - Invalid or untrusted TeX falls back cleanly to literal `$$...$$` text.
+ * - Hardened: Temml's MathML and Pele's SVG both pass the allowlist in
+ *   components/diagram-sanitize.ts (the layer DOMPurify used to be inside
+ *   Mermaid) before the MathML reaches the DOM probe and before the SVG is
+ *   returned for dangerouslySetInnerHTML.
  */
 
 import { render, type MathMarkup, type TextMeasurer } from "pele";
 import temml from "temml";
+import { sanitizeDiagramMath, sanitizeDiagramSvg } from "./diagram-sanitize.ts";
 
 /** The chart's base font size (px) — pele sizes text relative to this, so
  *  the em display-width cap (md-blocks.tsx) divides by it to match the
@@ -138,7 +143,7 @@ export function renderMermaid(chart: string, fontFamily?: string, idPrefix?: str
 		const math = (tex: string, size: number): MathMarkup | null => {
 			let html: string;
 			try {
-				html = temml.renderToString(tex, TEMML_OPTIONS);
+				html = sanitizeDiagramMath(temml.renderToString(tex, TEMML_OPTIONS));
 			} catch {
 				return null;
 			}
@@ -162,7 +167,7 @@ export function renderMermaid(chart: string, fontFamily?: string, idPrefix?: str
 			? { ...PELE_RENDER_OPTIONS, fontFamily, math, ...(safePrefix ? { idPrefix: safePrefix } : {}) }
 			: { ...PELE_RENDER_OPTIONS, measurer: SSR_MEASURER, math, ...(safePrefix ? { idPrefix: safePrefix } : {}) };
 		const { svg } = render(chart, options);
-		return { svg, error: null };
+		return { svg: sanitizeDiagramSvg(svg), error: null };
 	} catch (error) {
 		return { svg: null, error: error instanceof Error ? error.message : String(error) };
 	} finally {
