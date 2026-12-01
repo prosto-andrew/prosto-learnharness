@@ -31,7 +31,9 @@ const { createBackgroundCapture, backgroundCaptureEnabled, backgroundCaptureDir,
 const { runSubagent } = await import("../src/agent/subagents/pi-run.ts");
 const { streamSimple } = await import("@earendil-works/pi-ai/api/openai-completions");
 const { createFauxCore, fauxAssistantMessage, fauxText, fauxToolCall } = await import("@earendil-works/pi-ai");
-const model = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../node_modules/@earendil-works/pi-ai/dist/providers/data/cloudflare-workers-ai.json"), "utf8"))["openai-completions"]["chat:@cf/deepseek-ai/deepseek-v4.1-flash-1017"] as Model<"openai-completions">;
+const { getBuiltinModel } = await import("@earendil-works/pi-ai/providers/all");
+const model = getBuiltinModel("nvidia", "nvidia/nemotron-3.5-lightning-30b-a3b");
+assert.equal(model?.api, "openai-completions");
 const identity = { provider: model.provider, id: model.id, api: model.api };
 const { runPdfReaderAgent } = await import("../src/agent/subagents/pdf-reader.ts");
 const { setFileAccessPolicy } = await import("../src/agent/tools/file-access.ts");
