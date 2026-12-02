@@ -127,8 +127,16 @@ describe("hardening security regressions", () => {
 		const out = injectDemoCsp('<!doctype html><!-- <head> --><html><body><script>1</script></body></html>');
 		assert.ok(out.startsWith("<!doctype html>" + META));
 		assert.ok(out.indexOf(META) < out.indexOf("<!--"));
-		assert.ok(injectDemoCsp("<p>x</p>").startsWith(META));
+		assert.equal(injectDemoCsp("<p>x</p>"), "<!doctype html>" + META + "<p>x</p>");
 		assert.equal(injectDemoCsp, (await import("../src/agent/subagents/headless.ts")).injectDemoCsp);
+	});
+
+	it("injectDemoCsp adds a doctype when content precedes it, so headless setContent avoids quirks mode", async () => {
+		const { DEMO_CSP_META: META, injectDemoCsp } = await import("../lib/demo-csp.ts");
+		for (const html of ["<!-- note --><!doctype html><p>x</p>", '<?xml version="1.0"?><!DOCTYPE html><p>x</p>']) {
+			assert.equal(injectDemoCsp(html), "<!doctype html>" + META + html);
+		}
+		assert.equal(injectDemoCsp("﻿ <!DOCTYPE html><p>x</p>"), "﻿ <!DOCTYPE html>" + META + "<p>x</p>");
 	});
 
 	it("isSensitivePath blocks expanded SENSITIVE_HOME_PATHS and PATHS.data", () => {
