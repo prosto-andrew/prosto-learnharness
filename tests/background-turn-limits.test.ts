@@ -104,9 +104,16 @@ test("final turn steers a notice and withholds tools, so a capped run still deli
 
 test("a final-turn tool call still ends at the cap without an extra request", async () => {
 	const { faux, engine } = scripted([toolTurn(0), toolTurn(1), toolTurn(2), toolTurn(3)]);
-	await runSubagent([again], { engine, systemPrompt: "Offline", prompt: "Offline", maxTurns: 3,
+	let executions = 0;
+	const counted = { ...again, execute: async () => { executions++; return again.execute(); } };
+	const result = await runSubagent([counted], { engine, systemPrompt: "Offline", prompt: "Offline", maxTurns: 3,
 		finalTurn: { notice: FINAL_TURN_NOTICE, keepTools: [] } });
 	assert.equal(faux.state.callCount, 3);
+	assert.equal(executions, 2, "the withheld tool does not run on the final turn");
+	const last = result.newMessages.at(-1);
+	assert.ok(last?.role === "toolResult");
+	assert.equal(last.isError, true);
+	assert.match(JSON.stringify(last.content), /Tool again not found/);
 });
 
 test("no notice when the run finishes naturally before the cap", async () => {

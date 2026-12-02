@@ -138,8 +138,10 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 		finishTurn: (turn) => {
 			turns++;
 			if (turns >= maxTurns || opts.shouldStop?.(turn.message, turn.toolResults) === true) return { action: "end" };
-			// Only a turn that used tools leads to another request; arming the
-			// notice after a tool-free turn would force an extra one.
+			// prepareNextTurnWithContext runs only before a request the loop makes
+			// anyway (after tool results or queued messages), so arming after a
+			// tool-free turn adds no request today; the toolResults check is
+			// defensive and keeps the notice tied to a turn that used tools.
 			if (finalTurn && turns === maxTurns - 1 && turn.toolResults.length > 0) finalRequest = true;
 			return undefined;
 		},
