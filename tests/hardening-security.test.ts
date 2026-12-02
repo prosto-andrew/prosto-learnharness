@@ -281,6 +281,15 @@ describe("hardening security regressions", () => {
 		assert.ok(VISUAL_MAKER_INSTRUCTIONS.includes("no <style> blocks"));
 		assert.ok(VISUAL_MAKER_INSTRUCTIONS.includes("never inside style"));
 		assert.ok(!VISUAL_MAKER_INSTRUCTIONS.includes("or style)"));
+		assert.ok(VISUAL_MAKER_INSTRUCTIONS.includes("no <?xml …?> prolog, <!DOCTYPE>, or entities"));
+		assert.ok(VISUAL_MAKER_INSTRUCTIONS.includes("only as a local\n  #id reference"));
+		// The rules the prompt states are the ones the validator enforces.
+		const { staticSvgProblem } = await import("../src/agent/subagents/annotation-svg.ts");
+		const svg = (body: string, head = "") => `${head}<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">${body}</svg>`;
+		assert.match(staticSvgProblem(svg("", '<?xml version="1.0"?>')) ?? "", /processing instructions/);
+		assert.match(staticSvgProblem(svg("", "<!DOCTYPE svg>")) ?? "", /document type/);
+		assert.match(staticSvgProblem(svg('<use href="other.svg#a"/>')) ?? "", /external files or URLs/);
+		assert.equal(staticSvgProblem(svg('<defs><path id="a" d="M0 0H5"/></defs><use href="#a"/>')), null);
 	});
 
 	it("plugin-transport serves SVG plugin assets with Content-Security-Policy: sandbox", async () => {

@@ -113,6 +113,9 @@ SVG requirements:
 - White background as a full-size <rect>, dark strokes, sans-serif labels at generous sizes.
 - Use static SVG primitives and inline presentation attributes only: no <style> blocks, <image>, scripts,
   animation, or foreignObject; url(#id) only as a whole attribute value (fill="url(#g)"), never inside style.
+- Start directly with <svg>: no <?xml …?> prolog, <!DOCTYPE>, or entities. href / xlink:href only as a local
+  #id reference (href="#a"), never a file or URL; the learner's image placeholder, when you are given one, is
+  the only exception.
 - One idea, fewest elements — sparse and large beats busy and tiny.
 - Draw only what the brief specifies; never invent data, values, or shapes to fill space.
 - Plain, clean styling: at most one accent color. An explanatory diagram, not art.
