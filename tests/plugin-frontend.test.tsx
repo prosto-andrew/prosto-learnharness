@@ -8,6 +8,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 import { parseHTML } from "linkedom";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 import { PluginFrontendManager, pluginAssetUrl, pluginViewPath, type PluginHost } from "../components/plugin-manager.ts";
 import { createPluginWindowOwner, importPluginModule, PluginsProvider, PluginWidgets } from "../components/plugins.tsx";
 import { ServerEventsProvider, type NotifySource } from "../components/server-events.tsx";
@@ -741,5 +742,16 @@ describe("plugin frontend surface and native importer", () => {
 		assert.match(provider, /await window\.__lhPluginLoader/);
 		assert.doesNotMatch(script + provider, /new Function|eval\(|webpackIgnore|turbopackIgnore/);
 		assert.doesNotMatch(provider, /new EventSource|setInterval/);
+	});
+	it("native ESM wrapper refuses '..' in the module path, also when percent-encoded", async () => {
+		const script = await readFile(new URL("../public/plugin-loader.js", import.meta.url), "utf8");
+		const sandbox: { URL: typeof URL; window: { location: { origin: string }; __lhImportPlugin?: (url: string) => Promise<unknown> } } = { URL, window: { location: { origin: "http://localhost:3000" } } };
+		runInNewContext(script, sandbox);
+		const load = sandbox.window.__lhImportPlugin!;
+		for (const url of ["/api/plugins/p/..%2fx.js", "/api/plugins/p/%2e%2e%2fx.js", "/api/plugins/p/%2E%2E%5Cx.js", "/api/plugins/p/%E0%A4%A.js"]) {
+			await assert.rejects(() => load(url), /Refused untrusted plugin module URL/, url);
+		}
+		// An ordinary module path passes the checks; only the sandbox's missing import support rejects it.
+		await assert.rejects(() => load("/api/plugins/p/dist/main.js"), (error: Error) => !/Refused/.test(error.message));
 	});
 });
