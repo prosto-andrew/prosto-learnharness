@@ -5,7 +5,8 @@
  * `LH_DATA_DIR` / `LH_AUTH_FILE` to the repository root (since standalone
  * `server.js` chdirs into `.next/standalone`).
  * Binds only to a loopback address taken from LH_HOST (default localhost);
- * an inherited HOSTNAME is ignored.
+ * an inherited HOSTNAME is ignored, with a warning on stderr when it names a
+ * different address.
  */
 import { execFileSync, spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -38,12 +39,28 @@ export function standaloneHost(raw) {
 }
 
 /**
+ * Earlier launches took the address from HOSTNAME; say so when it is ignored.
+ * @param {Record<string, string | undefined>} env
+ * @param {string} hostname the loopback address the server binds to
+ * @returns {string | undefined}
+ */
+function ignoredHostnameWarning(env, hostname) {
+	const inherited = env.HOSTNAME?.trim();
+	if (!inherited || env.LH_HOST?.trim()) return undefined;
+	let normalized = inherited.toLowerCase();
+	if (normalized.startsWith("[") && normalized.endsWith("]")) normalized = normalized.slice(1, -1);
+	if (normalized === hostname) return undefined;
+	return `HOSTNAME="${inherited}" is ignored; binding ${hostname}. Set LH_HOST (localhost, 127.0.0.1 or ::1) to choose the loopback address.`;
+}
+
+/**
  * @param {Record<string, string | undefined>} [env]
  * @param {string} [root]
  */
 export function resolveStandaloneLaunch(env = process.env, root = ROOT) {
 	const standalone = path.join(root, ".next", "standalone");
 	const hostname = standaloneHost(env.LH_HOST);
+	const warning = ignoredHostnameWarning(env, hostname);
 	const port = env.PORT?.trim() || "3000";
 	const dataDir = env.LH_DATA_DIR?.trim() ? path.resolve(env.LH_DATA_DIR.trim()) : path.join(root, "data");
 	const authFile = env.LH_AUTH_FILE?.trim() ? path.resolve(env.LH_AUTH_FILE.trim()) : path.join(root, "auth.json");
@@ -58,6 +75,7 @@ export function resolveStandaloneLaunch(env = process.env, root = ROOT) {
 			LH_DATA_DIR: dataDir,
 			LH_AUTH_FILE: authFile,
 		},
+		warning,
 	};
 }
 
@@ -74,6 +92,7 @@ function main() {
 		console.error("[start-standalone] " + (error instanceof Error ? error.message : String(error)));
 		process.exit(1);
 	}
+	if (launch.warning) console.error("[start-standalone] " + launch.warning);
 	if (!fs.existsSync(launch.server)) {
 		console.error('[start-standalone] .next/standalone/server.js missing — run "npm run build" first.');
 		process.exit(1);

@@ -467,4 +467,18 @@ describe("hardening security regressions", () => {
 			assert.throws(() => resolveStandaloneLaunch({ LH_HOST: bad }, fakeRoot), /LH_HOST must be a loopback address/);
 		}
 	});
+
+	it("start:standalone warns when an inherited HOSTNAME is ignored, without changing the bind address", async () => {
+		const { resolveStandaloneLaunch } = await import("../scripts/start-standalone.mjs");
+		const fakeRoot = path.join(scratch, "repo");
+		for (const [HOSTNAME, pattern] of [["127.0.0.1", /HOSTNAME="127\.0\.0\.1" is ignored/], ["my-laptop", /HOSTNAME="my-laptop" is ignored/]] as const) {
+			const launch = resolveStandaloneLaunch({ HOSTNAME }, fakeRoot);
+			assert.equal(launch.env.HOSTNAME, "localhost");
+			assert.match(launch.warning ?? "", pattern);
+			assert.match(launch.warning ?? "", /LH_HOST/);
+		}
+		for (const env of [{}, { HOSTNAME: "localhost" }, { HOSTNAME: " LocalHost " }, { HOSTNAME: "   " }, { HOSTNAME: "my-laptop", LH_HOST: "127.0.0.1" }]) {
+			assert.equal(resolveStandaloneLaunch(env, fakeRoot).warning, undefined, JSON.stringify(env));
+		}
+	});
 });

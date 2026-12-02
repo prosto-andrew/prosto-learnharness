@@ -28,6 +28,7 @@ No key is needed to open the UI. Configure connections and the Strong/Cheap/Visi
 ```sh
 npm run build          # stage core plugins, then Next production/standalone build
 npm start              # serve the production build with Next
+npm run start:standalone   # hardened build: serve .next/standalone on loopback only (see LH_HOST)
 ```
 
 `npm run desktop:dist` is the local **signed macOS** packaging path, not a portable unsigned shortcut. Prerequisites and Windows/Linux instructions are in [Desktop builds and releases](desktop-release.md).
@@ -50,6 +51,7 @@ Nonsecret settings are deltas in `<data root>/settings.json`; absent values reso
 | --- | --- |
 | `LH_DATA_DIR` | Mutable chats/jobs/graph/settings/prompts; default repo `data/`. |
 | `LH_AUTH_FILE` | Keys/custom-endpoint binding; default repo-root `auth.json`, outside `data/`. |
+| `LH_HOST` | Hardened build, `npm run start:standalone` only: the loopback address to bind — `localhost` (default), `127.0.0.1` or `::1`; any other value is refused. An inherited `HOSTNAME` is ignored, with a warning when it names a different address. |
 | Provider API-key variables | Optional, selected-provider dependent; UI names are in `src/core/auth-keys.ts`. |
 | `TAVILY_API_KEY`, `BRAVE_API_KEY`, `EXA_API_KEY`, `FIRECRAWL_API_KEY`, `OLLAMA_API_KEY` | Optional search adapters. Without a Settings pin, the first keyed engine wins: Tavily → Brave → Exa → Firecrawl → Ollama. A pinned engine requires its own key; no silent fallback. Ollama search is hosted at ollama.com, not a local model server. Page fetching is independent; research can fetch known URLs without a search key. |
 | `DEEPGRAM_API_KEY` | Optional dictation token minting. |
