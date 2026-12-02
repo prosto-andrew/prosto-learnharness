@@ -237,6 +237,10 @@ export function createPluginWorkerService(deps: PluginWorkerServiceDeps): Plugin
 					} else if (event.type === "tool_execution_end") {
 						saveResult({ role: "toolResult", toolCallId: event.toolCallId, toolName: event.toolName, content: event.result.content ?? [], details: event.result.details,
 							usage: event.result.usage, isError: event.isError, ...(event.durationMs === undefined ? {} : { durationMs: event.durationMs }), timestamp: Date.now() });
+					} else if (event.type === "message_end" && event.message.role === "user") {
+						// The final-turn notice (the only user message a run adds) stays in the
+						// record for observers; tool-change system messages are not recorded.
+						commit(t, { ...t.record, messages: [...t.record.messages, clone(event.message)] });
 					} else if (event.type === "message_end" && event.message.role === "toolResult") saveResult(event.message);
 				},
 			});

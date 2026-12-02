@@ -31,7 +31,7 @@ export interface PluginWorkerStartOptions {
 	prompt: string;
 	model: PluginModelSpec;
 	purpose: PluginCallPurpose;
-	/** Optional maximum assistant turns, including corrections. Omitted = 16 (safety ceiling in this hardened build); the final turn offers only submit_result. */
+	/** Optional maximum assistant turns, including corrections. Omitted = 16 (safety ceiling in this hardened build). With either limit, if the turn before the last one used tools, the last turn offers only submit_result, and its notice stays in the task messages. */
 	maxTurns?: number;
 	options?: PluginInferenceOptions;
 	/** Wall-clock lifetime from acceptance, including admission waits. */

@@ -198,6 +198,13 @@ test("the default ceiling's final turn offers only submit_result and can still s
 	assert.deepEqual(finalTools, ["submit_result"]);
 	assert.equal(f.calls[15]?.messages.at(-1)?.content, FINAL_TURN_SUBMIT_NOTICE);
 	assert.equal(f.calls.length, 16);
+	const saved = f.store.get(started.id)!.messages;
+	const isNotice = (m: (typeof saved)[number]) => m.role === "user" && m.content === FINAL_TURN_SUBMIT_NOTICE;
+	assert.equal(saved.filter(isNotice).length, 1, "the final-turn notice is kept in the task record");
+	const at = saved.findIndex(isNotice);
+	assert.equal(saved[at + 1]?.role, "assistant");
+	assert.equal(saved.slice(at + 1).filter(m => m.role === "assistant").length, 1, "only the final reply follows the notice");
+	assert.equal(saved.filter(m => m.role === "user").length, 2, "prompt and notice; no other user messages");
 });
 
 test("cancel fences async validation; waiter abort and unsubscription do not cancel the task", async t => {

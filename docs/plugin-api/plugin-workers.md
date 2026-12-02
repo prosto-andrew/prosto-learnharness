@@ -776,7 +776,7 @@ purpose: PluginCallPurpose;
 
 ### PluginWorkerStartOptions maxTurns
 
-Optional maximum assistant turns, including corrections. Omitted = 16 (safety ceiling in this hardened build); the final turn offers only submit_result.
+Optional maximum assistant turns, including corrections. Omitted = 16 (safety ceiling in this hardened build). With either limit, if the turn before the last one used tools, the last turn offers only submit_result, and its notice stays in the task messages.
 
 ```ts
 maxTurns?: number;
