@@ -481,7 +481,9 @@ export async function runVisualMaker(input: VisualMakerInput, opts: VisualMakerO
 						.trim()
 					: "";
 				if (currentSvg && renderedSvg !== currentSvg) {
-					return { svg: "", notes: `FAILED: iteration limit (${opts.maxIterations ?? 4}) reached without a verified SVG.` };
+					// Either the turn ceiling or the reminders (one answer each) ran out.
+					const limit = turns >= maxIterations ? maxIterations : maxNudges + 1;
+					return { svg: "", notes: `FAILED: iteration limit (${limit}) reached without a verified SVG.` };
 				}
 				return finish(currentSvg, finalText, learnerImage);
 			} finally {

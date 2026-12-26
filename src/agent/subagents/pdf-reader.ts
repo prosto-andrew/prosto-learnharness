@@ -387,10 +387,15 @@ export async function runPdfReaderAgent(
 						.join("")
 						.trim()
 					: "";
+				// The ceiling cut the run on a tool call: text beside that call is
+				// narration, so this fails like the ordinary loop below.
+				const cutOff = turns >= maxIterations && last?.content.some((c) => c.type === "toolCall");
 				return {
 					path: pdfPath,
 					question: input.question,
-					brief: finalText || "(no brief text)",
+					brief: cutOff
+						? `PDF failed: iteration limit (${maxIterations}) reached without a brief.`
+						: finalText || "(no brief text)",
 					pagesRead: [...read].sort((a, b) => a - b),
 					pagesConsulted: [...consulted].sort((a, b) => a - b),
 				};

@@ -19,6 +19,7 @@ const { createProberAgent, createPracticeAgent, createTeacherAgent } = await imp
 const { DEFAULT_SUBAGENT_MAX_TURNS, FINAL_TURN_NOTICE, runSubagent } = await import("../src/agent/subagents/pi-run.ts");
 const { jobStore } = await import("../src/store/jobs.ts");
 const { DEFAULT_PDF_READER_MAX_ITERATIONS, runPdfReaderAgent } = await import("../src/agent/subagents/pdf-reader.ts");
+const { isSubagentFailure } = await import("../src/core/contracts.ts");
 const { DEFAULT_VISUAL_MAKER_MAX_ITERATIONS, runVisualMaker } = await import("../src/agent/subagents/visual-maker.ts");
 const { setFileAccessPolicy } = await import("../src/agent/tools/file-access.ts");
 setFileAccessPolicy(() => ({ restricted: false, folders: [] })); // closed by default in this build
@@ -306,6 +307,43 @@ test("native runs without a limit stop at the default ceilings", { timeout: 30_0
 		assert.equal(outcome.error.code, "max_turns");
 		assert.equal(toolRuns, DEFAULT_PLUGIN_WORKER_MAX_TURNS);
 	} finally { await service.dispose(); }
+});
+
+test("a native PDF run cut off on a tool call reports the ceiling as a failure, never its narration as a brief", { timeout: 30_000 }, async () => {
+	const file = join(import.meta.dirname, "fixtures", "sample-3page.pdf");
+	const say = (text: string) => `send({jsonrpc:'2.0',method:'session/update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'${text}'}}}});`;
+	const looping = (narration: string, count: number) => runFixture(`
+		for (let id=1; id<=${count}; id++) { ${narration} await tool('pdf_info',{},id).catch(()=>{}); }
+		reply(request.id,{stopReason:'cancelled'});
+	`);
+	for (const narration of ["", say("Let me look further.")]) {
+		const result = await runPdfReaderAgent({ path: file, question: "Loop" }, { engine, runAcp: looping(narration, DEFAULT_PDF_READER_MAX_ITERATIONS) });
+		assert.equal(result.brief, `PDF failed: iteration limit (${DEFAULT_PDF_READER_MAX_ITERATIONS}) reached without a brief.`);
+		assert.equal(isSubagentFailure("pdf", result), true, "the job is not saved as finished");
+	}
+	// A real answer on the very last allowed turn is still delivered.
+	const answered = await runPdfReaderAgent({ path: file, question: "Read" }, { engine, maxIterations: 2, runAcp: runFixture(`
+		await tool('pdf_extract',{pages:'1'},1);
+		${say("Page one read. (p. 1)")}
+		reply(request.id,{stopReason:'end_turn'});
+	`) });
+	assert.equal(answered.brief, "Page one read. (p. 1)");
+	assert.equal(isSubagentFailure("pdf", answered), false);
+});
+
+test("a native visual run names the limit that actually stopped it", { timeout: 30_000 }, async () => {
+	const svg = (id: string) => `{svg:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10"><rect width="'+(1+${id})+'" height="10" fill="white"/></svg>'}`;
+	const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+	const headless = { unavailableReason: () => null, renderSvg: async () => png } as never;
+	const capped = await runVisualMaker({ brief: "Loop" }, { engine, headless, runAcp: repeatTool("write_svg", svg("id"), DEFAULT_VISUAL_MAKER_MAX_ITERATIONS + 3) });
+	assert.equal(capped.notes, `FAILED: iteration limit (${DEFAULT_VISUAL_MAKER_MAX_ITERATIONS}) reached without a verified SVG.`);
+	// Three reminders after the first answer, each met with yet another unseen SVG
+	// (every prompt is a new fixture process, hence a random width).
+	const nudged = await runVisualMaker({ brief: "Never looks" }, { engine, headless, runAcp: runFixture(`
+		await tool('write_svg',${svg("Math.random()")},1);
+		reply(request.id,{stopReason:'end_turn'});
+	`) });
+	assert.equal(nudged.notes, "FAILED: iteration limit (4) reached without a verified SVG.");
 });
 
 const assessment = { strands: [{ strand: "derivative", assessment: "Floor: secants. Ceiling: limits untested." }], summary: "Begin with tangent slope." };
