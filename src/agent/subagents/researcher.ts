@@ -65,7 +65,8 @@ Numbered findings with inline source citations:
 - Dropped: Source Title — why excluded
 
 ## Gaps
-What couldn't be answered. Suggested next steps.`;
+What couldn't be answered. Suggested next steps.
+If a source that matters could not be opened, list its URL and what you expected to find there.`;
 
 export const DEFAULT_RESEARCHER_MAX_TURNS = 32;
 
