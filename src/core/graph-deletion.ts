@@ -107,12 +107,14 @@ export function deleteSourcesTraces(graphStore: GraphStore, sourceIds: ReadonlyS
 	// are extraction state, not graph content (owner semantics: even
 	// preserve-graph deletes "the chat's coverage rows").
 	if (sourceIds.size === 0) return { ...EMPTY_STATS };
-	const coverage = graphStore.readCoverage().filter((row) => !sourceIds.has(row.chatId));
-	const checkpoints = graphStore.readCheckpoints().filter((row) => !sourceIds.has(row.chatId));
+	const previousCoverage = graphStore.readCoverage();
+	const previousCheckpoints = graphStore.readCheckpoints();
+	const coverage = previousCoverage.filter((row) => !sourceIds.has(row.chatId));
+	const checkpoints = previousCheckpoints.filter((row) => !sourceIds.has(row.chatId));
 	const stats: ChatDeletionStats = {
 		...EMPTY_STATS,
-		coverageRemoved: graphStore.readCoverage().length - coverage.length,
-		checkpointsRemoved: graphStore.readCheckpoints().length - checkpoints.length,
+		coverageRemoved: previousCoverage.length - coverage.length,
+		checkpointsRemoved: previousCheckpoints.length - checkpoints.length,
 	};
 
 	if (mode === "preserve-graph") {
@@ -223,11 +225,7 @@ export function deleteSourcesTraces(graphStore: GraphStore, sourceIds: ReadonlyS
 	//    implication node carries the chain's arg_ id — stale resting spots
 	//    would pin nothing; pruning keeps the ledger honest and the
 	//    revision moving for exactly the right reason).
-	const deadChainIds = new Set(
-		chainLines
-			.filter((line) => !outChains.includes(line))
-			.map((line) => line.id),
-	);
+	const deadChainIds = removedChainIds(chainLines, outChains);
 	const positions = graphStore.readPositions();
 	const knownNodeIds = new Set(nodeLines.map((line) => line.id));
 	const prunedPositions = Object.fromEntries(
@@ -288,6 +286,11 @@ function chainLinesOf(graphStore: GraphStore, chainId: string): GraphChain[] {
 	return graphStore.readChains().filter((line) => line.id === chainId);
 }
 
+function removedChainIds(before: GraphChain[], after: GraphChain[]): Set<string> {
+	const remainingIds = new Set(after.map((line) => line.id));
+	return new Set(before.map((line) => line.id).filter((id) => !remainingIds.has(id)));
+}
+
 /**
  * Full-death one node (or one argument, by its arg_ id). Returns null
  * when no such node/chain exists (the orchestration maps that to 404);
@@ -328,7 +331,7 @@ export function deleteNodeTraces(graphStore: GraphStore, nodeId: string): NodeDe
 	});
 
 	// The resting positions die with the node and every dead chain.
-	const deadChainIds = new Set(chainLines.filter((line) => !outChains.includes(line)).map((line) => line.id));
+	const deadChainIds = removedChainIds(chainLines, outChains);
 	const positions = graphStore.readPositions();
 	const prunedPositions = Object.fromEntries(
 		Object.entries(positions).filter(([id]) => id !== nodeId && !deadChainIds.has(id)),

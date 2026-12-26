@@ -879,6 +879,26 @@ describe("session deletion (deleteChatTraces + deleteChatSession, wave 6)", () =
 		assert.deepEqual(deleteChatTraces(graphStore, dA.id, "delete-nodes"), { ...stats, nodesRemoved: 0, chainsRemoved: 0, coverageRemoved: 0, checkpointsRemoved: 0 } satisfies ChatDeletionStats);
 	});
 
+	it("keeps an argument's position while any source still asserts it", () => {
+		const { dA, dB, xId, zId } = buildTwoSessionScenario();
+		const conclusion = "n_shared_position_conclusion";
+		graphStore.appendNode({ id: conclusion, name: "Conclusion", statement: "Shared conclusion", aliases: [], createdAt: "now", provenance: [{ chatId: dB.id, messageId: "m" }] });
+		const chain = { id: "arg_shared_position", premises: [xId, zId], conclusion, createdAt: "now" };
+		for (const chat of [dA, dB]) {
+			graphStore.appendChain({ ...chain, provenance: [{ chatId: chat.id, messageId: "m" }] });
+		}
+		const position = { x: 7, y: 9 };
+		graphStore.writePositions({ ...graphStore.readPositions(), [chain.id]: position });
+
+		deleteChatTraces(graphStore, dA.id, "delete-nodes");
+		const remaining = graphStore.readChains().filter((line) => line.id === chain.id);
+		assert.deepEqual(remaining.map((line) => line.provenance), [[{ chatId: dB.id, messageId: "m" }]]);
+		assert.deepEqual(graphStore.readPositions()[chain.id], position);
+
+		deleteChatTraces(graphStore, dB.id, "delete-nodes");
+		assert.equal(graphStore.readPositions()[chain.id], undefined);
+	});
+
 	it("preserve-graph: only the extraction bookkeeping dies — the graph ledgers are byte-identical", () => {
 		const { dA, dB, xId, yId, zId } = buildTwoSessionScenario();
 		const before = {
