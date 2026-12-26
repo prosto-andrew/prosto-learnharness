@@ -31,6 +31,11 @@ jobs:
       - run: npm run plugins:setup
       - run: npm run typecheck
       - run: npm test
+      - name: Plugin package tests
+        run: |
+          for plugin in coding-questions drawing-pad flashcards rich-code-blocks ui-showcase; do
+            npm --prefix "plugins/$plugin" test
+          done
       - run: npm run lint
 
   standalone:
@@ -59,6 +64,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run plugins:setup
+      - name: File and persistence tests on Windows
+        if: runner.os == 'Windows'
+        run: >-
+          npm test -- tests/appearance-chrome.test.ts tests/atomic-write.test.ts tests/auth-store.test.ts
+          tests/chat-store-events.test.ts tests/code-ligatures.test.tsx tests/file-paths.test.ts
+          tests/folder-deletion-route.test.ts tests/graph.test.ts tests/jobs.test.ts tests/source-deletion-route.test.ts
+          tests/store-delete-leftovers.test.ts tests/unreadable-chats.test.ts
       - name: Native renderer tests on this OS
         run: npx electron --import tsx --test tests/pdf-native-render.test.ts tests/pdf-ops.test.ts tests/svg-native-render.test.ts tests/browser-service.test.ts
         env:
