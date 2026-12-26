@@ -38,7 +38,7 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 	const offer: CommunityOffer = { listing, action: "Install", uninstallable: false, release: { version: "1.0.0", apiVersion: 1, minAppVersion: "0.7.0", publishedAt: "2026-10-01T00:00:00Z", tag: "v1.0.0", asset: "fixture.zip", sha256: "a".repeat(64), readme: { commit: "b".repeat(40), path: "docs/README.md" } } };
 	const installedOffer: CommunityOffer = { listing: { ...listing, id: "backend", name: "ZZ Backend" }, release: offer.release, action: null, uninstallable: false };
 	const managedOffer: CommunityOffer = { listing: { ...listing, id: "managed", name: "ZZZ Managed" }, release: offer.release, action: null, uninstallable: true };
-	let communityEnabled = true, catalogReads = 0, managedInstalled = true, catalogUnavailable = false;
+	let communityEnabled = true, catalogReads = 0, managedInstalled = true, catalogUnavailable = false, catalogEnabled = true, uninstallFails = false;
 	const readmeReads: string[] = [];
 	let finishFirstReadme!: (response: Response) => void;
 	const firstReadme = new Promise<Response>(resolve => { finishFirstReadme = resolve; });
@@ -80,6 +80,7 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 			if (url === "/api/plugin-catalog/managed") {
 				assert.equal(init?.method, "DELETE");
 				assert.deepEqual(JSON.parse(String(init?.body)), { repository: listing.repository, revision: "one" });
+				if (uninstallFails) return Response.json({ error: "Build is busy" }, { status: 500 });
 				managedInstalled = false;
 				return Response.json({ ok: true });
 			}
@@ -87,7 +88,7 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 				communityEnabled = JSON.parse(String(init.body)).enabled;
 				return Response.json({ communityEnabled });
 			}
-			return Response.json({ plugins: [info("schema"), info("custom"), info("backend"), info("loading"), info("broken"), info("disabled", false), ...(managedInstalled ? [{ ...info("managed", false), repository: listing.repository }] : [])], directory: "/fixtures/plugins", communityEnabled, catalogUninstallableIds: managedInstalled ? ["managed"] : [], conflicts: [{ id: "schema", error: "Community schema skipped: reserved Core plugin ID" }] });
+			return Response.json({ plugins: [info("schema"), info("custom"), info("backend"), info("loading"), info("broken"), info("disabled", false), ...(managedInstalled ? [{ ...info("managed", false), repository: listing.repository }] : [])], directory: "/fixtures/plugins", communityEnabled, ...(catalogEnabled ? { catalogEnabled } : {}), catalogUninstallableIds: managedInstalled ? ["managed"] : [], conflicts: [{ id: "schema", error: "Community schema skipped: reserved Core plugin ID" }] });
 		},
 		importModule: async url => modules[decodeURIComponent(url.split("/")[3]!)]!,
 		pathname: () => "/", navigate() {},
@@ -226,6 +227,20 @@ it("dedicated plugin settings pages cover schema/custom/empty/loading/error, dee
 		await click(localUninstall);
 		assert.equal(managedInstalled, false, "Installed uninstalls without a catalog offer");
 		assert.equal(document.querySelector(localUninstall), null);
+		// Hardened: a closed catalog has no Browse, while local removal and its errors stay available.
+		managedInstalled = true; catalogEnabled = false; uninstallFails = true;
+		const readsBefore = catalogReads;
+		await act(async () => { await owner.manager.reload(); });
+		assert.ok(!document.querySelector(browse), "no Browse button");
+		assert.doesNotMatch(page()!.textContent!, /Community catalog/);
+		assert.equal(document.querySelector(localUninstall)?.hasAttribute("disabled"), false);
+		await click(localUninstall);
+		assert.match(page()!.querySelector('[data-testid="section-plugins"] [role="alert"]')!.textContent!, /Could not uninstall Plugin managed: Build is busy/);
+		uninstallFails = false;
+		await click(localUninstall);
+		assert.equal(managedInstalled, false);
+		assert.ok(!document.querySelector(localUninstall), "removed row");
+		assert.equal(catalogReads, readsBefore, "a closed catalog is never requested");
 		await click('[data-testid="settings-nav-plugin:schema"]');
 		await click('[data-testid="section-plugin-schema"] [role="switch"]');
 		assert.deepEqual(changes, [true]);

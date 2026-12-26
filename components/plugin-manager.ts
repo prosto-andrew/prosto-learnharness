@@ -43,6 +43,8 @@ export interface PluginSnapshot {
 	communityChanging?: boolean;
 	communityModeError?: string;
 	catalogUninstallableIds?: readonly string[];
+	/** Hardened build: true only when the server runs with LH_ENABLE_PLUGIN_CATALOG=1. */
+	catalogEnabled?: boolean;
 	catalogOperation?: CatalogOperation;
 	error?: string;
 }
@@ -244,7 +246,7 @@ export class PluginFrontendManager {
 		if (this.disposed) return;
 		const generation = ++this.requestGeneration;
 		try {
-			const body = await this.json("/api/plugins") as { plugins: PluginInfo[]; directory: string; conflicts?: { id: string; error: string }[]; communityEnabled?: boolean; communityModeError?: string; catalogUninstallableIds?: string[] };
+			const body = await this.json("/api/plugins") as { plugins: PluginInfo[]; directory: string; conflicts?: { id: string; error: string }[]; communityEnabled?: boolean; communityModeError?: string; catalogUninstallableIds?: string[]; catalogEnabled?: boolean };
 			if (this.disposed || generation !== this.requestGeneration) return;
 			// Off is not ordinary reconciliation: it wins even while a local
 			// mutation owns an optimistic row. Never adopt stale enabled rows.
@@ -254,7 +256,7 @@ export class PluginFrontendManager {
 				return;
 			}
 			this.reconcile(body.communityEnabled === false ? body.plugins.map(info => info.origin === "community" ? { ...info, enabled: false } : info) : body.plugins);
-			this.publish({ directory: body.directory, conflicts: body.conflicts ?? [], communityEnabled: body.communityEnabled === true, communityModeError: body.communityModeError, catalogUninstallableIds: body.catalogUninstallableIds ?? [], loading: false, ...(clearError ? { error: undefined } : {}) });
+			this.publish({ directory: body.directory, conflicts: body.conflicts ?? [], communityEnabled: body.communityEnabled === true, communityModeError: body.communityModeError, catalogUninstallableIds: body.catalogUninstallableIds ?? [], catalogEnabled: body.catalogEnabled === true, loading: false, ...(clearError ? { error: undefined } : {}) });
 		} catch (error) {
 			if (generation === this.requestGeneration) this.publish({ loading: false, error: message(error) });
 		}

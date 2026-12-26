@@ -16,6 +16,9 @@ import { publishCatalogFiles, removeCatalogFiles } from "../src/server/community
 import coreIds from "../core-plugins.json";
 import { recoverPluginTaskRecords } from "../src/store/plugin-task-records.ts";
 
+// The hardened build keeps the catalog closed unless this is set; the closed state is covered in hardening-security.test.ts.
+process.env.LH_ENABLE_PLUGIN_CATALOG = "1";
+
 const id = "fixture-plugin", repo = "example/fixture-plugin";
 const manifest = (version: string, extra = {}) => JSON.stringify({ id, version, name: "Fixture plugin", minAppVersion: "0.7.0", apiVersion: 1, backend: "backend.cjs", main: "main.js", ...extra });
 const backend = (value: string) => `exports.activate = ctx => { ctx.handle('proof', () => ${JSON.stringify(value)}); ctx.cleanup(() => ctx.learning.history.push('cleanup')); };`;

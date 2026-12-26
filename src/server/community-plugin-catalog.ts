@@ -10,6 +10,8 @@ type Host = ReturnType<typeof import("./plugin-host.ts").createPluginHost>;
 const noStore = { "Cache-Control": "no-store" };
 const redirectCodes = new Set([301, 302, 303, 307, 308]);
 const cdnHosts = new Set(["release-assets.githubusercontent.com", "objects.githubusercontent.com"]);
+/** Hardened build: the catalog stays closed unless the owner sets this. */
+export const communityCatalogEnabled = () => process.env.LH_ENABLE_PLUGIN_CATALOG === "1";
 async function boundedBytes(fetcher: typeof fetch, url: string, limit: number, signal: AbortSignal, asset = false): Promise<Buffer> {
 	let target = new URL(url);
 	for (let hops = 0; hops <= 3; hops++) {
@@ -104,8 +106,14 @@ export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHo
 			return json({ error: "Community plugin request failed." }, 500);
 		}
 	};
+	// Everything that can reach the network or install code. Refused before
+	// any host or network work; uninstall is local and is not gated.
+	const online = (fn: () => Promise<Response>) => handle(async () => {
+		if (!communityCatalogEnabled()) throw new PluginHostError(403, "The plugin catalog is turned off in this build.");
+		return fn();
+	});
 	return {
-		list: (request: Request) => handle(async () => {
+		list: (request: Request) => online(async () => {
 			const host = await deps.getHost();
 			if (!host.communityEnabled()) throw new PluginHostError(409, "Turn on community plugins before browsing.");
 			const { plugins } = await feed(request.signal);
@@ -115,7 +123,7 @@ export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHo
 			});
 			return json({ offers });
 		}),
-		readme: (id: string, request: Request) => handle(async () => {
+		readme: (id: string, request: Request) => online(async () => {
 			const { listing, release } = await selectedDocumentation(id, request);
 			try {
 				const signal = AbortSignal.any([request.signal, AbortSignal.timeout(10_000)]);
@@ -127,7 +135,7 @@ export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHo
 				return json(snapshot);
 			} catch { throw new PluginHostError(503, "The plugin README is unavailable. Try again later."); }
 		}),
-		readmeImage: (id: string, request: Request) => handle(async () => {
+		readmeImage: (id: string, request: Request) => online(async () => {
 			const params = new URL(request.url).searchParams;
 			const path = params.get("path");
 			if (!isCommunityReadmeImagePath(path)) throw new PluginHostError(400, "Invalid README image path");
@@ -144,7 +152,7 @@ export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHo
 				return new Response(new Uint8Array(bytes), { headers: { ...noStore, "Content-Type": mime, "X-Content-Type-Options": "nosniff" } });
 			} catch { throw new PluginHostError(404, "The plugin README image is unavailable."); }
 		}),
-		install: (id: string, request: Request) => handle(async () => {
+		install: (id: string, request: Request) => online(async () => {
 			let selection: unknown;
 			try { selection = await request.json(); } catch { throw new PluginHostError(400, "Invalid install request"); }
 			const sha256 = selection && typeof selection === "object" ? Reflect.get(selection, "sha256") : undefined;

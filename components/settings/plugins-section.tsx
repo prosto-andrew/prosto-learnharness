@@ -41,7 +41,8 @@ export function PluginsSection({ onOpenSettings, origin = "community" }: { onOpe
 				{snapshot.communityModeError && <div role="alert" className="mt-2 space-y-2 text-xs text-destructive"><p>{snapshot.communityModeError}</p><Button variant="outline" size="sm" disabled={!manager || snapshot.communityChanging} onClick={() => void manager?.setCommunityEnabled(false)}>Retry saving Restricted mode</Button></div>}
 				{(!allowed || snapshot.communityChanging) && snapshot.catalogOperation?.phase !== "success" && <CatalogOperationStatus operation={snapshot.catalogOperation} />}
 			</div>
-			{allowed && !snapshot.communityChanging && <BrowseControl onOpenSettings={onOpenSettings} />}
+			{/* Closed catalog: no Browse, but local uninstall still reports here. */}
+			{allowed && !snapshot.communityChanging && (snapshot.catalogEnabled ? <BrowseControl onOpenSettings={onOpenSettings} /> : <CatalogOperationStatus operation={snapshot.catalogOperation} />)}
 			<div className="space-y-3" data-testid="plugin-authoring-help">
 				<h3 className="text-xs uppercase tracking-widest text-muted-foreground">Build a plugin</h3>
 				<PluginSettingsAction label="Authoring skill" hint="Download the authoring skill for your coding agent.">

@@ -24,6 +24,7 @@ const prevEnv = {
 	LH_DESKTOP_SERVER: process.env.LH_DESKTOP_SERVER,
 	LH_DESKTOP_API_SECRET: process.env.LH_DESKTOP_API_SECRET,
 	LH_ENABLE_JINA_READER: process.env.LH_ENABLE_JINA_READER,
+	LH_ENABLE_PLUGIN_CATALOG: process.env.LH_ENABLE_PLUGIN_CATALOG,
 	DEEPGRAM_API_KEY: process.env.DEEPGRAM_API_KEY,
 };
 process.env.HOME = homeDir;
@@ -33,6 +34,7 @@ process.env.LH_AUTH_FILE = authFile;
 delete process.env.LH_DESKTOP_SERVER;
 delete process.env.LH_DESKTOP_API_SECRET;
 delete process.env.LH_ENABLE_JINA_READER;
+delete process.env.LH_ENABLE_PLUGIN_CATALOG;
 
 const { externalCliEnv } = await import("../src/core/auth-env.ts");
 const { browserServiceSpawnEnv } = await import("../src/agent/subagents/headless.ts");
@@ -50,6 +52,7 @@ const { isPublicAddress, safeFetchOverride } = await import("../src/agent/tools/
 const { createWebTools } = await import("../src/agent/tools/web.ts");
 const { staticSvgProblem } = await import("../src/agent/subagents/annotation-svg.ts");
 const { createPluginTransport } = await import("../src/server/plugin-transport.ts");
+const { createCommunityPluginCatalog } = await import("../src/server/community-plugin-catalog.ts");
 const sttTokenRoute = await import("../app/api/stt/token/route.ts");
 const nextConfig = (await import("../next.config.ts")).default;
 const { proxy } = await import("../proxy.ts");
@@ -308,6 +311,82 @@ describe("hardening security regressions", () => {
 		const res = await transport.asset("demo", ["icon.svg"]);
 		assert.equal(res.headers.get("content-security-policy"), "sandbox");
 		assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+	});
+
+	it("community plugin catalog stays closed without LH_ENABLE_PLUGIN_CATALOG=1: 403 before any host or network work", async () => {
+		const sha256 = "a".repeat(64), base = "http://localhost:3000/api/plugin-catalog";
+		const fetched: string[] = [], removed: unknown[] = [];
+		let hostReads = 0;
+		const catalog = createCommunityPluginCatalog({
+			appVersion: "0.8.0",
+			coreIds: [],
+			fetch: async (input) => { fetched.push(String(input)); return Response.json({ schemaVersion: 1, plugins: [] }); },
+			getHost: async () => {
+				hostReads++;
+				return {
+					communityEnabled: () => true,
+					uninstallFromCatalog: async (id: string, repository: string, revision: string) => { removed.push([id, repository, revision]); },
+				} as unknown as Awaited<ReturnType<Parameters<typeof createCommunityPluginCatalog>[0]["getHost"]>>;
+			},
+		});
+		const image = new URLSearchParams({ sha256, repository: "example/demo", commit: "b".repeat(40), readmePath: "README.md", path: "a.png" });
+		const install = () => catalog.install("demo", new Request(`${base}/demo`, { method: "POST", body: JSON.stringify({ action: "Install", sha256 }) }));
+		const uninstall = () => catalog.uninstall("demo", new Request(`${base}/demo`, { method: "DELETE", body: JSON.stringify({ repository: "example/demo", revision: sha256 }) }));
+		try {
+			for (const value of [undefined, "", "0", "true"]) {
+				if (value === undefined) delete process.env.LH_ENABLE_PLUGIN_CATALOG;
+				else process.env.LH_ENABLE_PLUGIN_CATALOG = value;
+				for (const [name, response] of [
+					["list", await catalog.list(new Request(base))],
+					["readme", await catalog.readme("demo", new Request(`${base}/demo?sha256=${sha256}`))],
+					["image", await catalog.readmeImage("demo", new Request(`${base}/demo/image?${image}`))],
+					["install", await install()],
+				] as const) {
+					assert.equal(response.status, 403, `${name} with ${value}`);
+					assert.equal(response.headers.get("cache-control"), "no-store");
+					assert.deepEqual(await response.json(), { error: "The plugin catalog is turned off in this build." });
+				}
+			}
+			assert.deepEqual(fetched, []);
+			assert.equal(hostReads, 0);
+			// Removing an already installed plugin is local and never needs the catalog.
+			assert.equal((await uninstall()).status, 200);
+			assert.deepEqual(removed, [["demo", "example/demo", sha256]]);
+			assert.deepEqual(fetched, []);
+
+			process.env.LH_ENABLE_PLUGIN_CATALOG = "1";
+			assert.deepEqual(await (await catalog.list(new Request(base))).json(), { offers: [] });
+			assert.equal((await install()).status, 409);
+			assert.deepEqual(fetched, ["https://learnharness.ai/community-plugins.json", "https://learnharness.ai/community-plugins.json"]);
+		} finally {
+			delete process.env.LH_ENABLE_PLUGIN_CATALOG;
+		}
+	});
+
+	it("plugin-transport reports an open catalog only with LH_ENABLE_PLUGIN_CATALOG=1", async () => {
+		const transport = createPluginTransport({
+			directory: "/tmp/plugins",
+			getHost: async () => ({
+				list: () => [],
+				conflicts: () => [],
+				communityEnabled: () => true,
+				refresh: async () => {},
+				setEnabled: async () => {},
+				call: async () => null,
+				convertDocument: async () => ({ name: "a", markdown: "b", notices: [] }),
+				asset: () => ({ bytes: new Uint8Array(), contentType: "text/plain" }),
+			}),
+		});
+		const read = async () => (await (await transport.list()).json()) as { communityEnabled?: boolean; catalogEnabled?: boolean };
+		try {
+			delete process.env.LH_ENABLE_PLUGIN_CATALOG;
+			assert.equal((await read()).communityEnabled, true);
+			assert.equal((await read()).catalogEnabled, undefined);
+			process.env.LH_ENABLE_PLUGIN_CATALOG = "1";
+			assert.equal((await read()).catalogEnabled, true);
+		} finally {
+			delete process.env.LH_ENABLE_PLUGIN_CATALOG;
+		}
 	});
 
 	it("/api/stt/token exports POST only (no GET) and sets Cache-Control: no-store", async () => {
