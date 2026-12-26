@@ -11,7 +11,7 @@ export async function GET() {
 export async function DELETE(request: Request) {
 	try { return Response.json(deleteSources(await readOrganizationAction(request))); }
 	catch (error) {
-		if (error instanceof SourceDeletionError) return Response.json({ error: error.message, code: error.code }, { status: error.status });
+		if (error instanceof SourceDeletionError) return Response.json({ error: error.message, code: error.code, graphRevision: error.graphRevision }, { status: error.status });
 		if (error instanceof SourceOrganizationInputError) return Response.json({ error: error.message }, { status: 400 });
 		return Response.json({ error: "Could not finish source deletion. Some entries may already have been removed; refresh or retry." }, { status: 500 });
 	} finally {

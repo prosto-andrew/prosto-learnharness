@@ -116,7 +116,10 @@ it("a session-unlink failure retains placement and folders, reports partial fail
 		stores.chatStore.deleteChat = () => { throw Object.assign(new Error("File is in use"), { code: "EPERM" }); };
 		const response = await remove([chat.id, "zero"], ["outer", "inner", "empty"], true);
 		assert.equal(response.status, 500);
-		assert.equal((await response.json()).error, "Could not delete “Cannot unlink yet”. Some entries may already have been removed; refresh or retry.");
+		const { error, code, graphRevision } = await response.json();
+		assert.equal(error, "Could not delete “Cannot unlink yet”. Some entries may already have been removed; refresh or retry.");
+		assert.equal(code, "delete_failed");
+		assert.ok(graphRevision > 0, "the purged graph's new revision comes with the failure");
 		assert.deepEqual(stores.chatStore.getChat(chat.id), before);
 		assert.equal(fs.readFileSync(SOURCE_ORGANIZATION_FILE, "utf8"), organization, "no placement or selected folder is discarded on failed record removal");
 		assert.deepEqual(stores.graphStore.readNodes(), [], "earlier graph writes are honest partial progress");
