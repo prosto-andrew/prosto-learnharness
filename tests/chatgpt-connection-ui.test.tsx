@@ -87,10 +87,34 @@ test("Providers is the first/default page; General closes the native group befor
  assert.equal(parseHTML(html).document.querySelector('[data-testid="settings-nav-keys"]')?.textContent, "Providers");
 });
 
+test("Providers shows no Antigravity block unless the server reports LH_ENABLE_ANTIGRAVITY=1, even with the setting saved on", async () => {
+ let reply: object = {};
+ const urls: string[] = [];
+ globalThis.fetch = async (url) => {
+  urls.push(String(url));
+  if (url === "/api/claude-code") return Response.json({ state: "not-found", version: null, minimumVersion: "2.1.259" });
+  if (url === "/api/settings") return Response.json({ settings: { version: 1, antigravity: { enabled: true } }, ...reply });
+  if (String(url).startsWith("/api/antigravity")) return Response.json({ state: "not-found", version: null, minimumVersion: "1.5.28" });
+  return Response.json({ providers: [], keys: [] });
+ };
+ for (reply of [{}, { antigravityAllowed: false }, { antigravityAllowed: "1" }]) {
+  fixture(); await mount(<KeysSection />);
+  assert(byTest("claude-code-installation"), "the External CLI group itself stays");
+  assert(!byTest("antigravity-installation"), `no block for ${JSON.stringify(reply)}`);
+  assert(!document.body.textContent?.includes("Antigravity"));
+  await act(async () => root?.unmount()); host?.remove();
+ }
+ assert(!urls.some((url) => url.startsWith("/api/antigravity")), "a hidden block asks nothing");
+ reply = { antigravityAllowed: true };
+ fixture(); await mount(<KeysSection />);
+ assert(byTest("antigravity-installation"));
+ assert(urls.some((url) => url.startsWith("/api/antigravity")));
+});
+
 test("Providers has five ordered sections including External CLI; unknown variables stay masked/read-only at the end of Model API keys", async () => {
  globalThis.fetch = async (url) => {
   if (url === "/api/claude-code") return Response.json({ state: "not-found", version: null, minimumVersion: "2.1.259" });
-  if (url === "/api/settings") return Response.json({ settings: { version: 1, dictation: { engine: "deepgram" } }, dictationEngine: "deepgram" });
+  if (url === "/api/settings") return Response.json({ settings: { version: 1, dictation: { engine: "deepgram" } }, dictationEngine: "deepgram", antigravityAllowed: true });
   assert.equal(url, "/api/keys");
   return Response.json({ providers: [{ id: "openai", envVar: "OPENAI_API_KEY", label: "OpenAI" }], keys: [
    { id: "DEEPSEEK_SEARCH_API_KEY", info: AUTH_KEYS.find(k => k.id === "DEEPSEEK_SEARCH_API_KEY"), present: false, masked: null, source: "none", shadowedByEnv: false },

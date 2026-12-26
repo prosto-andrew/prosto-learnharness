@@ -57,6 +57,7 @@ Nonsecret settings are deltas in `<data root>/settings.json`; absent values reso
 | `DEEPGRAM_API_KEY` | Optional dictation token minting. |
 | `CHROME_PATH` | Chrome/Chromium executable fallback for demo verification; Electron's browser helper is primary. No extra Chromium is downloaded. |
 | `LH_ENABLE_PLUGIN_CATALOG` | Hardened build: `1` opens the community plugin catalog (listing, READMEs, images, install, updates and automatic updates). Otherwise those requests answer `403` before any network request, Browse is hidden, plugin settings show only local update state, and background checks do nothing: a staged update waits. Uninstalling an installed catalog plugin works either way. |
+| `LH_ENABLE_ANTIGRAVITY` | Hardened build: `1` allows the Antigravity (ACP) provider, which still needs its toggle in Settings → Providers → External CLI. Otherwise `agy` is never started, even with the setting saved on, `/api/antigravity` answers `403`, no Antigravity models are listed, and the toggle is hidden. The CLI runs its own tools: LearnHarness file rules and turn limits do not cover them. |
 | `LH_ALLOWED_HOSTS` | Browser-only mode: extra host names the API accepts besides `localhost` and IP addresses. Comma-separated, case-insensitive, port ignored, no wildcards. |
 
 Ordinary Next development can read `.env.local`. Real environment keys take precedence over saved keys. Saved auth is restrictive-permission plaintext, not an encrypted vault. Packaged Electron sets separate data/auth locations under `userData`; it does not use the repo development profile.

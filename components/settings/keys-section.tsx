@@ -392,6 +392,22 @@ const DICTATION_KEY_ROWS = [
 const CUSTOM_DICTATION_ROW = "dictation:custom";
 const isDictationEditor = (row: string | null) => row === CUSTOM_DICTATION_ROW || DICTATION_KEY_ROWS.some(item => item.row === row);
 
+/** Hardened build: GET /api/settings names the flag only when the server runs
+ *  with LH_ENABLE_ANTIGRAVITY=1. Otherwise, or while unknown, no block. */
+function AntigravityWhenAllowed() {
+	const [allowed, setAllowed] = useState(false);
+	useEffect(() => {
+		const controller = new AbortController();
+		void (async () => {
+			const response = await fetch("/api/settings", { cache: "no-store", signal: controller.signal });
+			const body = await response.json() as { antigravityAllowed?: unknown };
+			if (!controller.signal.aborted) setAllowed(response.ok && body.antigravityAllowed === true);
+		})().catch(() => {});
+		return () => controller.abort();
+	}, []);
+	return allowed ? <AntigravityInstallationStatus /> : null;
+}
+
 export function KeysSection({
 	/** A deep-linked row to unfold on arrival (zero-keys wave): the
 	 *  dictation error's click lands here on DEEPGRAM_API_KEY. Followed
@@ -639,7 +655,7 @@ export function KeysSection({
 
 			<SettingsGroup label="External CLI" testid="group-external-cli">
 				<ClaudeCodeInstallationStatus />
-				<AntigravityInstallationStatus />
+				<AntigravityWhenAllowed />
 			</SettingsGroup>
 
 			<SettingsGroup label="Dictation" testid="group-dictation">

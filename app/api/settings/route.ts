@@ -13,10 +13,11 @@
  * Resolution to concrete values is the client's/core's job
  * (core/settings-resolution.ts resolveSettings — browser-safe). The response
  * also carries a non-persisted dictationEngine selection (or null) resolved
- * with live legacy Deepgram key presence.
+ * with live legacy Deepgram key presence, and antigravityAllowed: true only
+ * when the server runs with LH_ENABLE_ANTIGRAVITY=1 (hardened build).
  */
 
-import { readSettingsSnapshot, fileAccessConfigurationError, keyValue } from "@/src/server";
+import { antigravityAllowed, readSettingsSnapshot, fileAccessConfigurationError, keyValue } from "@/src/server";
 import { selectedDictationEngine } from "@/src/core";
 
 export const dynamic = "force-dynamic";
@@ -30,5 +31,5 @@ export async function GET() {
 	const dictationEngine = dictationRoutingValid
 		? selectedDictationEngine(settings?.dictation?.engine, Boolean(keyValue("DEEPGRAM_API_KEY")?.trim()))
 		: undefined;
-	return Response.json({ settings, dictationEngine, ...(fileAccessError ? { fileAccessError } : {}) }, { headers: { "Cache-Control": "no-store" } });
+	return Response.json({ settings, dictationEngine, ...(fileAccessError ? { fileAccessError } : {}), ...(antigravityAllowed() ? { antigravityAllowed: true } : {}) }, { headers: { "Cache-Control": "no-store" } });
 }

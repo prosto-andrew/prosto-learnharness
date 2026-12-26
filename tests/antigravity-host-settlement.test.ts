@@ -72,6 +72,7 @@ writeFileSync(join(path, "agy"), `#!/bin/sh\nexec ${JSON.stringify(process.execP
 process.env.PATH = `${path}:${oldPath}`;
 process.env.LH_DATA_DIR = scratch;
 process.env.LH_AUTH_FILE = join(scratch, "auth.json");
+process.env.LH_ENABLE_ANTIGRAVITY = "1"; // Hardened build: closed by default; this file covers the open provider.
 writeFileSync(process.env.LH_AUTH_FILE, "{}");
 after(() => { process.env.PATH = oldPath; rmSync(scratch, { recursive: true, force: true }); });
 

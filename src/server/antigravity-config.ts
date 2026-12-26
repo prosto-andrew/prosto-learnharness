@@ -5,9 +5,14 @@ import { ANTIGRAVITY_MINIMUM_VERSION, type AntigravityStatus } from "../core/con
 import { settingsStore } from "../store/settings.ts";
 import { initAuthEnv } from "./keys.ts";
 
+/** Hardened build: the CLI has its own tools, which LearnHarness neither
+ * confines nor counts, so it stays closed unless the server is started with
+ * this flag. The saved setting alone never opens it. */
+export const antigravityAllowed = () => process.env.LH_ENABLE_ANTIGRAVITY === "1";
+
 /** Fresh admission state, not a process-wide cache. */
 export function antigravityEnabled(): boolean {
-	return settingsStore.readSettings()?.antigravity?.enabled === true;
+	return antigravityAllowed() && settingsStore.readSettings()?.antigravity?.enabled === true;
 }
 
 interface CatalogCache {

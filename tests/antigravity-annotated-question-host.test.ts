@@ -17,6 +17,7 @@ const expireResume = join(root, "expire-next-resume");
 const pluginId = "annotated-question-fixture";
 process.env.LH_DATA_DIR = join(root, "data");
 process.env.LH_AUTH_FILE = join(root, "auth.json");
+process.env.LH_ENABLE_ANTIGRAVITY = "1"; // Hardened build: closed by default; this file covers the open provider.
 writeFileSync(process.env.LH_AUTH_FILE, "{}");
 const dist = join(process.env.LH_DATA_DIR, "plugins", pluginId, "dist");
 mkdirSync(dist, { recursive: true }); mkdirSync(bin);

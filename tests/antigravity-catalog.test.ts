@@ -241,6 +241,7 @@ worker.stdout.once('data', () => rl.createInterface({input:process.stdin}).on('l
 		process.env.PATH = `${dir}:${old.PATH}`;
 		process.env.LH_DATA_DIR = join(dir, "data");
 		process.env.LH_AUTH_FILE = join(dir, "auth.json");
+		process.env.LH_ENABLE_ANTIGRAVITY = "1"; // Hardened build: closed by default; this test covers the open provider.
 		await writeFile(process.env.LH_AUTH_FILE, "{}");
 		const { settingsStore } = await import("../src/store/settings.ts");
 		const { antigravityRuntimeAllowed } = await import("../src/agent/antigravity/catalog.ts");
