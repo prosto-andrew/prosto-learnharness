@@ -250,3 +250,9 @@ describe("chat diagrams: the hardened second layer (components/diagram-sanitize.
 		}
 	});
 });
+
+describe("damaged characters", () => {
+	it("two lone low surrogates in a row do not crash the sanitizer (GHSA-wp8c-jm64-5g84)", () => {
+		assert.match(sanitizeDiagramSvg("<svg><text>a\uDC00\uDC00b</text></svg>"), /^<svg><text>a[^<]*b<\/text><\/svg>$/);
+	});
+});

@@ -454,3 +454,13 @@ describe("over-escaped command heal — doubled backslashes in tool args (owner 
 	});
 });
 
+
+describe("damaged characters", () => {
+	// Two lone low surrogates in a row used to crash parse5 (GHSA-wp8c-jm64-5g84).
+	const damaged = "\uDC00\uDC00";
+
+	it("a message with them inside raw HTML still renders", () => {
+		assert.match(render(`before\n\n<div>${damaged}</div>\n\nafter`), /before[\s\S]*<div>[\s\S]*<\/div>[\s\S]*after/);
+		assert.match(render(`before <b title="${damaged}">bold</b> after`), /before[\s\S]*bold[\s\S]*after/);
+	});
+});
