@@ -170,7 +170,7 @@ const PROVIDER_KEY_MISSING_TAIL = "key is set — add one in Settings → Provid
 /** The tail before the section was renamed; job records saved then still carry it. */
 const LEGACY_PROVIDER_KEY_MISSING_TAIL = "key is set — add one in Settings → Keys";
 const CLAUDE_CODE_UNAVAILABLE = "Claude Code is unavailable. Enable and set it up in Settings → Providers.";
-const ANTIGRAVITY_UNAVAILABLE = "Antigravity (ACP) is unavailable. Enable and set it up in Settings → Providers.";
+const ANTIGRAVITY_UNAVAILABLE = "Antigravity (ACP) is unavailable. This build needs LH_ENABLE_ANTIGRAVITY=1; then enable and set it up in Settings → Providers.";
 export function providerKeyMissing(provider: string, slots: ModelSlotName[]): ProviderKeyMissing {
 	const label = AUTH_PROVIDER_KEYS.find((p) => p.id === provider)?.label ?? provider;
 	return {

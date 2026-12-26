@@ -132,3 +132,10 @@ test("GET /api/settings names the flag only when it is set, whatever is saved", 
 		assert.equal((await read()).antigravityAllowed, true);
 	}
 });
+
+test("the refusal of a saved Antigravity model names the flag, since Settings hides the block without it", async () => {
+	const { isProviderKeyRefusal, providerKeyMissing } = await import("../src/core/settings.ts");
+	const { error } = providerKeyMissing("antigravity", ["strong"]);
+	assert.equal(error, "Antigravity (ACP) is unavailable. This build needs LH_ENABLE_ANTIGRAVITY=1; then enable and set it up in Settings → Providers.");
+	assert.equal(isProviderKeyRefusal(error), true, "still recognized as setup advice, not a failure");
+});
