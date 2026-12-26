@@ -1,22 +1,21 @@
 import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
+import { extractPage } from "../web-extract/extract.ts";
 import { readBoundedBytes } from "./bounded-response.ts";
 import { safeFetch } from "./safe-fetch.ts";
 // The search-hit shape lives in the core port since the search wave
 // (2026-09-20); this alias keeps callers churn-free.
 import type { SearchHit as WebSearchResult, SearchProvider } from "../../core/search.ts";
 export type { WebSearchResult };
-import { Readability } from "@mozilla/readability";
-import { parseHTML } from "linkedom";
-import TurndownService from "turndown";
 
 /**
  * Server-side web tools for the researcher sub-agent — a minimal port of the
  * pi extensions (~/.pi/agent/extensions/web-search + web-fetch):
  *
  *   web_search(query, count?) → {title, url, snippet}[]   (injected search port)
- *   web_fetch(url)            → readable markdown text     (Readability + Turndown,
+ *   web_fetch(url, plain?)    → readable markdown text     (Readability + Turndown in
+ *                                                          a worker, web-extract/;
  *                                                          Jina Reader fallback for
  *                                                          JS-rendered pages)
  *
@@ -44,8 +43,6 @@ const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 /** Keep the researcher's context sane — long pages truncate with a marker. */
 const MAX_CONTENT_CHARS = 40_000;
 const MIN_USEFUL_CONTENT = 200;
-
-const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
 
 function truncate(text: string): string {
 	if (text.length <= MAX_CONTENT_CHARS) return text;
@@ -78,16 +75,7 @@ async function fetchViaJina(url: string): Promise<string | null> {
 	}
 }
 
-function htmlToMarkdown(html: string): { title: string; content: string } | null {
-	const { document } = parseHTML(html);
-	const article = new Readability(document as unknown as Document).parse();
-	if (!article?.content) return null;
-	const markdown = turndown.turndown(article.content);
-	if (markdown.trim().length < MIN_USEFUL_CONTENT) return null;
-	return { title: article.title ?? "", content: markdown };
-}
-
-async function fetchAndExtract(url: string): Promise<string> {
+async function fetchAndExtract(url: string, plain: boolean, signal?: AbortSignal): Promise<string> {
 	const resp = await safeFetch(url, {
 		headers: {
 			"User-Agent": USER_AGENT,
@@ -116,8 +104,8 @@ async function fetchAndExtract(url: string): Promise<string> {
 	const text = new TextDecoder().decode(bytes);
 	if (!contentType.includes("html")) return `${sourceLine}\n\n${truncate(text)}`; // plain text / markdown / code
 
-	const extracted = htmlToMarkdown(text);
-	if (extracted) {
+	const extracted = await extractPage(text, { plain, signal });
+	if (extracted && extracted.content.trim().length >= MIN_USEFUL_CONTENT) {
 		const header = extracted.title ? `# ${extracted.title}\n\n${sourceLine}\n\n---\n\n` : `${sourceLine}\n\n---\n\n`;
 		return header + truncate(extracted.content);
 	}
@@ -139,6 +127,9 @@ const webSearchInput = Type.Object({
 
 const webFetchInput = Type.Object({
 	url: Type.String({ description: "The URL to fetch" }),
+	plain: Type.Optional(
+		Type.Boolean({ description: "Return the page's text without formatting. Use it only after web_fetch reported the page as too complex." }),
+	),
 });
 
 export function createWebTools(search: () => SearchProvider | null): Record<string, AgentTool<any>> {
@@ -172,7 +163,7 @@ export function createWebTools(search: () => SearchProvider | null): Record<stri
 				"Fetch a web page and extract its readable content as markdown (Readability). " +
 				"Handles HTML pages and plain text; JS-rendered pages fall back to a reader service.",
 			parameters: webFetchInput,
-			execute: serverExecute("web_fetch", webFetchInput, async ({ url }): Promise<string> => {
+			execute: serverExecute("web_fetch", webFetchInput, async ({ url, plain }, { signal }): Promise<string> => {
 				try {
 					const parsed = new URL(url);
 					// URL.protocol carries a TRAILING COLON ("https:", WHATWG) — the
@@ -185,7 +176,7 @@ export function createWebTools(search: () => SearchProvider | null): Record<stri
 					return `web_fetch failed: invalid URL "${url}"`;
 				}
 				try {
-					return await fetchAndExtract(url);
+					return await fetchAndExtract(url, plain === true, signal);
 				} catch (err) {
 					return `web_fetch failed for ${url}: ${err instanceof Error ? err.message : String(err)}`;
 				}

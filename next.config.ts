@@ -91,6 +91,10 @@ const nextConfig: NextConfig = {
 			"src/agent/image-processing/*.mjs",
 			"src/agent/image-processing/LICENSE",
 			"node_modules/@silvia-odwyer/photon-node/**/*",
+			// web_fetch reads pages in an unbundled worker; these are the packages
+			// it loads (scripts/smoke-web-extract.mjs runs it from the payload).
+			"src/agent/web-extract/*.mjs",
+			"node_modules/{linkedom,@mozilla/readability,turndown,@mixmark-io/domino,boolbase,css-select,css-what,cssom,dom-serializer,domelementtype,domhandler,domutils,entities,htmlparser2,nth-check,uhyphen}/**/*",
 			// Wave E stage 2: resvg rasterizes visual-maker SVGs natively; same
 			// per-platform-binary story as the canvas above (one per build).
 			"node_modules/@resvg/resvg-js-*/**/*",

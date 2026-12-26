@@ -49,6 +49,8 @@ describe("standalone JavaScript tracing exclusions and native workaround policy"
 			"src/agent/image-processing/*.mjs",
 			"src/agent/image-processing/LICENSE",
 			"node_modules/@silvia-odwyer/photon-node/**/*",
+			"src/agent/web-extract/*.mjs",
+			"node_modules/{linkedom,@mozilla/readability,turndown,@mixmark-io/domino,boolbase,css-select,css-what,cssom,dom-serializer,domelementtype,domhandler,domutils,entities,htmlparser2,nth-check,uhyphen}/**/*",
 			"node_modules/@resvg/resvg-js-*/**/*",
 			"node_modules/@earendil-works/pi-ai/dist/providers/data/**/*",
 			"node_modules/@earendil-works/pi-ai/dist/auth/oauth/{load,github-copilot,xai,device-code,trusted-url}.js",
