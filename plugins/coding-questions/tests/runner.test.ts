@@ -123,7 +123,10 @@ process.stdin.on('end', () => console.log(JSON.stringify({cwd: process.cwd(), fi
     assert.equal(actual.input, code);
     assert.deepEqual(actual.files, ["answer.txt"]);
     assert.equal(path.isAbsolute(actual.cwd), true);
-    assert.equal(path.dirname(actual.cwd), await realpath(path.join(f.dataDirectory, "test-runs", f.questionId)));
+    const actualQuestionDirectory = path.dirname(actual.cwd);
+    const expectedQuestionDirectory = await realpath(path.join(f.dataDirectory, "test-runs", f.questionId));
+    assert.equal(path.relative(expectedQuestionDirectory, actualQuestionDirectory), "");
+    assert.equal(path.basename(actualQuestionDirectory), f.questionId);
     workspaces.add(actual.cwd);
     await assert.rejects(access(actual.cwd));
   }

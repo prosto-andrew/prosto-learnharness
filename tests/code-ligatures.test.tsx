@@ -53,7 +53,7 @@ it("native inline/fenced code and both CodeMirror modes opt in without changing 
   const native = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   const plugin = readFileSync(new URL("../plugins/coding-questions/src/styles.css", import.meta.url), "utf8");
   const rule = /([^{}]+)\{[^{}]*font-variant-ligatures:\s*var\(--lh-code-ligatures, none\);[^{}]*\}/g;
-  const selectors = [...native.matchAll(rule)].map(match => match[1]!.replace(/\/\*[\s\S]*?\*\//g, "").trim());
+  const selectors = [...native.matchAll(rule)].map(match => match[1]!.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\r\n/g, "\n").trim());
   assert.deepEqual(selectors, ['[data-streamdown="inline-code"],\n[data-streamdown="code-block"] :is(pre, code)']);
   const pluginSelectors = [...plugin.matchAll(rule)].map(match => match[1]!.trim());
   assert.deepEqual(pluginSelectors, [".lh-coding-question .cm-scroller"]);

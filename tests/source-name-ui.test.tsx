@@ -24,6 +24,8 @@ it("one Escape cancels inline source/folder editing without closing the overlay 
 	const onWindow = (event: KeyboardEvent) => { if (!event.defaultPrevented) windowEscapes++; };
 	window.addEventListener("keydown", onWindow);
 	try {
+		// Render a full document to exercise React's document-root event delegation.
+		// eslint-disable-next-line @next/next/no-head-element
 		await act(async () => { root.render(<html><head /><body><InteractionLayersProvider><ServerEventsProvider connect={() => ({ close() {}, onOpen() {}, onEvent() {} })}>
 			<ChainTableOverlay open nodes={[]} chains={[]} sessions={{}} fileSources={{}} onClose={() => { closed++; }} />
 		</ServerEventsProvider></InteractionLayersProvider></body></html>); });
