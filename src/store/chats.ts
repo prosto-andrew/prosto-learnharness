@@ -107,8 +107,15 @@ function readChatSummary(id: string, unreadable: Map<string, UnreadableChatReaso
 		if (unreadableChats.get(id) !== reason) console.error(`[chat ${id}] ${id}.json left out of the session list: ${reason}`, error ?? "");
 		return null;
 	};
-	// Deleted between the folder listing and this read: not a problem.
-	const isGone = (error: unknown) => (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+	// Deleted between the folder listing and this read: not a problem. Windows
+	// can answer EPERM for a file deleted a moment ago; unlike a file we may
+	// not read, it has no metadata any more.
+	const isGone = (error: unknown) => {
+		const code = (error as NodeJS.ErrnoException | undefined)?.code;
+		if (code !== "EPERM") return code === "ENOENT";
+		try { return fs.statSync(/* turbopackIgnore: true */ chatFile(id), { throwIfNoEntry: false }) === undefined; }
+		catch { return false; }
+	};
 	if (!CHAT_ID.test(id)) return report("file name doesn't match the chat id");
 	let revision: string;
 	try {

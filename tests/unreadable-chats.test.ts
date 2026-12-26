@@ -107,6 +107,33 @@ it("does not report a file that disappears between the check and the read", (t) 
 	assert.equal(log.mock.callCount(), 0);
 });
 
+it("does not report a file deleted a moment ago, for which Windows answers EPERM", (t) => {
+	const log = t.mock.method(console, "error", () => {});
+	write("vanishing", record("vanishing"));
+	const read = fs.readFileSync;
+	patchFs(t, "readFileSync", (...args) => {
+		if (String(args[0]).endsWith("vanishing.json")) {
+			fs.unlinkSync(args[0] as string);
+			throw fault("EPERM");
+		}
+		return (read as (...a: unknown[]) => unknown)(...args);
+	});
+	assert.deepEqual(unreadable(), []);
+	assert.equal(log.mock.callCount(), 0);
+});
+
+it("still reports an existing file that may not be read (EPERM)", (t) => {
+	const log = t.mock.method(console, "error", () => {});
+	write("denied", record("denied"));
+	const read = fs.readFileSync;
+	patchFs(t, "readFileSync", (...args) => {
+		if (String(args[0]).endsWith("denied.json")) throw fault("EPERM");
+		return (read as (...a: unknown[]) => unknown)(...args);
+	});
+	assert.deepEqual(unreadable(), [{ file: "denied.json", reason: "couldn't read the file" }]);
+	assert.equal(log.mock.callCount(), 1);
+});
+
 it("a file whose metadata cannot be read is reported as unreadable, not as a bad summary", (t) => {
 	t.mock.method(console, "error", () => {});
 	write("locked", record("locked"));
