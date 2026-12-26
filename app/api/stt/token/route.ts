@@ -17,6 +17,18 @@ import { keyValue } from "@/src/server";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
 
+/** Map a Deepgram /auth/grant failure to an actionable client message. The
+ * upstream response body is never read or relayed: only its status is used. */
+function formatTokenGrantError(status: number): string {
+	if (status === 403) {
+		return "Deepgram rejected token minting (403 Forbidden): check that your API key has the Member role (or higher) in the Deepgram console, as required to mint temporary dictation tokens.";
+	}
+	if (status === 401) {
+		return "Deepgram rejected authentication (401): check your Deepgram API key in Settings → Providers → Dictation and replace it if invalid or revoked.";
+	}
+	return `Deepgram token grant failed (${status})`;
+}
+
 export async function POST() {
 	const key = keyValue("DEEPGRAM_API_KEY");
 	if (!key) {
@@ -34,7 +46,7 @@ export async function POST() {
 		});
 		if (!res.ok) {
 			return Response.json(
-				{ message: `Deepgram token grant failed (${res.status})` },
+				{ message: formatTokenGrantError(res.status) },
 				{ status: 502, headers: NO_STORE },
 			);
 		}
