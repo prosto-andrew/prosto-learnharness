@@ -17,6 +17,7 @@ import type {
 	ImageSnapshot,
 	ChatSettings,
 	ChatSummary,
+	UnreadableChats,
 	GraphChain,
 	GraphNode,
 	JobKind,
@@ -59,8 +60,11 @@ export interface ChatStore {
 	createChat(title: string, kind?: "practice"): ChatRecord;
 	/** The full record, or null if unknown id / corrupt file. */
 	getChat(id: string): ChatRecord | null;
-	/** All sessions, newest activity first (the sidebar's list view). */
+	/** All sessions, newest activity first (the sidebar's list view). Throws
+	 *  ChatsFolderError when the chats folder itself cannot be read. */
 	listChats(): ChatSummary[];
+	/** Session files the last listChats() had to leave out, sorted by name. */
+	listUnreadableChats(): UnreadableChats;
 	/** Persist the full native message list (the record IS the agent
 	 * state — Wave B, owner-approved 2026-09-26). */
 	saveMessages(id: string, messages: LhMessage[]): void;

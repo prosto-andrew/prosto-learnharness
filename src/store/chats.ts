@@ -13,15 +13,23 @@ import { createHash } from "node:crypto";
 import { PATHS } from "../../config.ts";
 import { emit } from "../core/events.ts";
 import type { ChatStore } from "../core/ports.ts";
-import type { ChatRecord, ChatSettings, ChatSummary, ExtractionRunUsage, ImageSnapshot, PlanTree, SideChatThread, TurnUsage } from "../core/contracts.ts";
-import { CURRENT_CHAT_VERSION } from "../core/contracts.ts";
+import type { ChatRecord, ChatSettings, ChatSummary, ExtractionRunUsage, ImageSnapshot, PlanTree, SideChatThread, TurnUsage, UnreadableChatReason, UnreadableChats } from "../core/contracts.ts";
+import { ChatsFolderError, CURRENT_CHAT_VERSION } from "../core/contracts.ts";
 import type { LhMessage } from "../core/native-messages.ts";
 import { activeProblemOf, danglingQuestionOf } from "../core/native-messages.ts";
 import { phaseAt3Lh } from "../core/phases.ts";
 import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
 
+const chatSummaries = new Map<string, { revision: string; summary: ChatSummary }>();
+/** Session files the last listChats() could not read, keyed by id. */
+let unreadableChats = new Map<string, UnreadableChatReason>();
+/** The last listChats() could not read the folder itself. */
+let folderUnreadable = false;
+
+const CHAT_ID = /^[A-Za-z0-9_-]+$/;
+
 function chatFile(id: string): string {
-	if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(`Invalid chat id: ${id}`);
+	if (!CHAT_ID.test(id)) throw new Error(`Invalid chat id: ${id}`);
 	return path.join(/* turbopackIgnore: true */ PATHS.chats, `${id}.json`);
 }
 
@@ -57,73 +65,114 @@ function createChat(title: string, kind?: "practice"): ChatRecord {
  *  lazy migration means existing files only get stamped on their next write.
  *  A future-version guard lives on the read side (getChat). */
 function writeChat(record: ChatRecord): void {
+	chatSummaries.delete(record.id);
 	writeFileAtomicSync(chatFile(record.id), JSON.stringify({ ...record, version: CURRENT_CHAT_VERSION }, null, "\t"), { allowInPlaceFallback: true });
 }
 
-function getChat(id: string): ChatRecord | null {
+function readRecord(id: string): { record: ChatRecord } | { reason: UnreadableChatReason; error?: unknown } {
+	let raw: string;
+	try {
+		raw = fs.readFileSync(/* turbopackIgnore: true */ chatFile(id), "utf-8");
+	} catch (error) {
+		return { reason: "couldn't read the file", error };
+	}
 	let parsed: unknown;
 	try {
-		parsed = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ chatFile(id), "utf-8"));
-	} catch {
-		return null;
+		parsed = JSON.parse(raw);
+	} catch (error) {
+		return { reason: "invalid JSON", error };
 	}
+	if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return { reason: "missing required fields" };
+	const record = parsed as Partial<ChatRecord>;
 	// Honest refusal (owner ruling 2026-10-10): a record stamped NEWER than
 	// this build (the downgrade scenario) reads as absent, never misparsed —
 	// the next read-modify-write must not rewrite what it doesn't understand.
-	const v = (parsed as { version?: unknown }).version;
-	if (typeof v === "number" && v > CURRENT_CHAT_VERSION) {
-		console.error(`[chat ${id}] record stamped with schema version ${v} > ${CURRENT_CHAT_VERSION} — this app build is older; refusing to read it`);
+	const v = record.version;
+	if (typeof v === "number" && v > CURRENT_CHAT_VERSION) return { reason: "written by a newer app version" };
+	if (typeof record.id !== "string" || typeof record.title !== "string" || typeof record.createdAt !== "string"
+		|| typeof record.updatedAt !== "string" || !Array.isArray(record.messages)) return { reason: "missing required fields" };
+	if (record.id !== id) return { reason: "file name doesn't match the chat id" };
+	return { record: record as ChatRecord };
+}
+
+function getChat(id: string): ChatRecord | null {
+	const read = readRecord(id);
+	return "record" in read ? read.record : null;
+}
+
+function readChatSummary(id: string, unreadable: Map<string, UnreadableChatReason>): ChatSummary | null {
+	const report = (reason: UnreadableChatReason, error?: unknown) => {
+		unreadable.set(id, reason);
+		// Every list refresh rescans: log a problem when it appears, not each time.
+		if (unreadableChats.get(id) !== reason) console.error(`[chat ${id}] ${id}.json left out of the session list: ${reason}`, error ?? "");
 		return null;
+	};
+	// Deleted between the folder listing and this read: not a problem.
+	const isGone = (error: unknown) => (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+	if (!CHAT_ID.test(id)) return report("file name doesn't match the chat id");
+	let revision: string;
+	try {
+		const stat = fs.statSync(/* turbopackIgnore: true */ chatFile(id), { bigint: true });
+		// Check disk metadata as well as local invalidation: another process
+		// may replace a record while this server is running.
+		revision = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+	} catch (error) {
+		chatSummaries.delete(id);
+		return isGone(error) ? null : report("couldn't read the file", error);
 	}
-	return parsed as ChatRecord;
+	const cached = chatSummaries.get(id);
+	if (cached?.revision === revision) return structuredClone(cached.summary);
+	chatSummaries.delete(id);
+
+	const read = readRecord(id);
+	if (!("record" in read)) return isGone(read.error) ? null : report(read.reason, read.error);
+	try {
+		const { record } = read;
+		const { messages, tree, turns, extractions, imageSnapshots, sideChats, ...metadata } = record;
+		const summary: ChatSummary = {
+			...metadata,
+			kind: metadata.kind ?? "teach",
+			messageCount: messages.length,
+			phase: phaseAt3Lh(messages),
+			pendingQuestion: danglingQuestionOf(messages) !== null,
+			pendingProblem: activeProblemOf(messages) !== null,
+		};
+		chatSummaries.set(id, { revision, summary });
+		return structuredClone(summary);
+	} catch (error) {
+		return report("couldn't build the summary", error);
+	}
 }
 
 function listChats(): ChatSummary[] {
+	let names: string[];
 	try {
 		fs.mkdirSync(PATHS.chats, { recursive: true });
-		return fs
-			.readdirSync(/* turbopackIgnore: true */ PATHS.chats)
-			.filter((f) => f.endsWith(".json"))
-			.map((f) => getChat(f.slice(0, -5)))
-			.filter((r): r is ChatRecord => r !== null)
-			.map(({ messages, tree, turns, extractions, imageSnapshots: _imageSnapshots, sideChats: _sideChats, ...summary }) => {
-				// Per-record isolation (Wave B): a record whose messages fail the
-				// projection (e.g. pre-Wave-B UIMessage-format scratch — the
-				// zero-back-compat wipe makes these "corrupt") must not blank the
-				// whole sidebar — same isolation getChat's per-file catch gives.
-				try {
-					return {
-						// turns and extractions stay out of the list payload (list =
-						// summaries; usage aggregates ride the full record, the picker
-						// never needs them).
-						...summary,
-						// Normalized kind: absent record field reads as teach.
-						kind: summary.kind ?? "teach",
-						messageCount: messages.length,
-						// Record-derived status for the session picker: phase from the
-						// transcript's explicit events (probe_done concluded / verdict
-						// accepted — docs/archive/probe-teach-split.md §4), pending question
-						// from the native dangling-call scan. Wave D: both folds read
-						// the NATIVE record (core/phases.ts phaseAt3Lh +
-						// native-messages.ts danglingQuestionOf). Liveness (busy) is
-						// NOT record-derived — the API route merges it (ChatListItem).
-						phase: phaseAt3Lh(messages),
-						pendingQuestion: danglingQuestionOf(messages) !== null,
-						// Practice: a posed problem with no conclude (the sidebar's
-						// "Problem waiting"); false on teaching sessions, which
-						// have no problem tool.
-						pendingProblem: activeProblemOf(messages) !== null,
-					};
-				} catch (err) {
-					console.error(`[chat ${summary.id}] summary projection failed:`, err);
-					return null;
-				}
-			})
-			.filter((s) => s !== null)
-			.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-	} catch {
-		return [];
+		names = fs.readdirSync(/* turbopackIgnore: true */ PATHS.chats);
+	} catch (error) {
+		// Never an empty list: callers would take every session for deleted.
+		if (!folderUnreadable) console.error(`[chats] couldn't read the chats folder ${PATHS.chats}:`, error);
+		folderUnreadable = true;
+		throw new ChatsFolderError(error);
 	}
+	folderUnreadable = false;
+	const ids = new Set(names.filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)));
+	for (const id of chatSummaries.keys()) if (!ids.has(id)) chatSummaries.delete(id);
+	const unreadable = new Map<string, UnreadableChatReason>();
+	const summaries = [...ids].map((id) => readChatSummary(id, unreadable))
+		.filter((summary) => summary !== null)
+		.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+	unreadableChats = unreadable;
+	return summaries;
+}
+
+function listUnreadableChats(): UnreadableChats {
+	return {
+		folder: PATHS.chats,
+		files: [...unreadableChats]
+			.map(([id, reason]) => ({ file: `${id}.json`, reason }))
+			.sort((a, b) => a.file.localeCompare(b.file)),
+	};
 }
 
 /** Persist the full native message list (the record IS the agent state —
@@ -247,6 +296,7 @@ export const chatStore: ChatStore = {
 	createChat,
 	getChat,
 	listChats,
+	listUnreadableChats,
 	saveMessages,
 	saveImageSnapshot,
 	saveTree,

@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { MenuShell } from "@/components/menu-shell";
+import { UnreadableChatsNotice } from "@/components/unreadable-chats";
 import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy, type DeleteDialogCopy } from "@/components/delete-session-dialog";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
 import { DumbbellIcon, FolderPlusIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
@@ -24,7 +25,7 @@ import { useAppearance } from "@/components/settings/appearance";
 import { SourceDragRow } from "@/components/source-folder-tree";
 import { OverlayScrollArea } from "@/components/overlay-scroll";
 import { useServerEvent, useServerResync } from "@/components/server-events";
-import type { ChatListItem } from "@/src/core";
+import type { ChatListItem, UnreadableChats } from "@/src/core";
 import { kbdEventForAction } from "@/src/core";
 import { notifySettingsSaved } from "@/components/settings-signal";
 import { PluginWidgets } from "@/components/plugins";
@@ -448,7 +449,7 @@ function SessionsSidebar() {
 	 * titles only, and each tree level ranks by match while searching.
 	 * Outside search every level orders by recent activity. Any active
 	 * filter or search hides folders without matches. */
-	const { directory, failure: folderFailure, clearFailure: clearFolderFailure, reportFailure: reportFolderFailure, change: changeFolders } = useSourceDirectory(open);
+	const { directory, failure: folderFailure, clearFailure: clearFolderFailure, reportFailure: reportFolderFailure, change: changeFolders, refresh: refreshFolders } = useSourceDirectory(open);
 	const organization = directory?.organization;
 	const { openFolders, setOpen: setFolderOpen } = useOpenFolders();
 	const searching = query.trim() !== "";
@@ -477,24 +478,17 @@ function SessionsSidebar() {
 	// The keyboard walk follows the visible session rows in tree order.
 	const shown = useMemo(() => rows?.flatMap((r) => r.type === "session" ? [r.session] : []) ?? null, [rows]);
 
-	const refreshInFlightRef = useRef(false);
-	const refresh = useCallback(async () => {
-		// In-flight coalesce (S6): event bursts may land several refresh
-		// calls at once — one fetch serves them all; anything newer arrives
-		// with the next event's fetch.
-		if (refreshInFlightRef.current) return;
-		refreshInFlightRef.current = true;
-		try {
-			const res = await fetch("/api/chats", { cache: "no-store" });
-			const d = (await res.json()) as { chats: ChatListItem[] };
-			setChats(d.chats);
-		} catch {
-			// a transient failure keeps the last snapshot
-			setChats((prev) => prev ?? []);
-		} finally {
-			refreshInFlightRef.current = false;
-		}
-	}, []);
+	const [unreadable, setUnreadable] = useState<UnreadableChats | null>(null);
+	const [loadFailed, setLoadFailed] = useState(false);
+	const refresh = useChatListRefresh(setChats, setUnreadable, setLoadFailed);
+
+	// The folders are read together with the sessions on the server, so a
+	// failed load may have left them out too: read them again on recovery.
+	const recoveringRef = useRef(false);
+	useEffect(() => {
+		if (recoveringRef.current && !loadFailed) void refreshFolders();
+		recoveringRef.current = loadFailed;
+	}, [loadFailed, refreshFolders]);
 
 	/* Instant rename propagation (2026-09-17): the chat header's rename
 	   commits dispatch lh:chat-renamed; patch the snapshot in place instead
@@ -1003,6 +997,11 @@ function SessionsSidebar() {
 					</div>
 				)}
 
+				{loadFailed && (
+					<div role="alert" data-testid="sidebar-chats-error" className="mx-3 mt-2 text-xs text-error">Couldn&apos;t load chats</div>
+				)}
+				<UnreadableChatsNotice unreadable={unreadable} />
+
 				{/* The bar overlays the rows (owner polish round): rules and
 				    highlights run to the edge; it shows while scrolling/hovering. */}
 				<OverlayScrollArea scrollRef={listRef} data-testid="session-list" className="flex flex-col" {...folderDrop.containerProps}>
@@ -1015,7 +1014,7 @@ function SessionsSidebar() {
 							{renderTree(tree ?? [], 0)}
 						</div>
 					)}
-					{rows === null ? (
+					{rows === null ? !loadFailed && (
 						<div className="px-4 py-4 text-xs text-muted-foreground">Loading…</div>
 					) : rows.length === 0 && (
 						<div className="px-4 py-4 text-xs text-muted-foreground">
@@ -1183,6 +1182,37 @@ function SessionsSidebar() {
 				/>
 			</aside>
 	);
+}
+
+export function useChatListRefresh(setChats: Dispatch<SetStateAction<ChatListItem[] | null>>, setUnreadable?: Dispatch<SetStateAction<UnreadableChats | null>>,
+	setFailed?: Dispatch<SetStateAction<boolean>>) {
+	const state = useRef({ running: false, queued: false });
+	return useCallback(async () => {
+		const refresh = state.current;
+		if (refresh.running) {
+			refresh.queued = true;
+			return;
+		}
+		refresh.running = true;
+		try {
+			do {
+				// One follow-up covers every notification during this fetch.
+				refresh.queued = false;
+				try {
+					const response = await fetch("/api/chats", { cache: "no-store" });
+					if (!response.ok) throw new Error("Could not load sessions");
+					const { chats, unreadable } = (await response.json()) as { chats: ChatListItem[]; unreadable?: UnreadableChats };
+					setChats(chats);
+					setUnreadable?.(unreadable ?? null);
+					setFailed?.(false);
+				} catch {
+					setFailed?.(true); // the last list stays
+				}
+			} while (refresh.queued);
+		} finally {
+			refresh.running = false;
+		}
+	}, [setChats, setUnreadable, setFailed]);
 }
 
 /** The app frame: sidebar inline + content. Rendered once in the root layout. */

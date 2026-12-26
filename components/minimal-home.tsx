@@ -105,11 +105,11 @@ export function MinimalHome({
 			.then(setSnapshot)
 			.catch(() => {});
 		fetch("/api/graph/costs")
-			.then((res) => res.json() as Promise<GraphCostSummary>)
+			.then((res) => res.ok ? res.json() as Promise<GraphCostSummary> : Promise.reject(new Error("Could not load costs")))
 			.then(setCosts)
 			.catch(() => {});
 		fetch("/api/chats")
-			.then((res) => res.json() as Promise<{ chats: ChatSummary[] }>)
+			.then((res) => res.ok ? res.json() as Promise<{ chats: ChatSummary[] }> : Promise.reject(new Error("Could not load sessions")))
 			.then((body) => setChats(body.chats))
 			.catch(() => {});
 	}, []);

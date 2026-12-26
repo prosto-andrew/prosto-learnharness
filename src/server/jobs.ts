@@ -58,6 +58,7 @@
  */
 
 import {
+	ChatsFolderError,
 	buildAbortSteer,
 	buildJobFailureSteer,
 	buildSubagentSteer,
@@ -789,6 +790,7 @@ export function recoverStaleJobs(): void {
 			}
 		}
 	} catch (err) {
+		if (err instanceof ChatsFolderError) return; // the store logged why; the next sweep retries
 		console.error("[jobs] stale-job recovery sweep failed:", err);
 	}
 }

@@ -70,5 +70,5 @@ export function useSourceDirectory(enabled: boolean) {
 		return operation;
 	}, [read]);
 
-	return { directory, failure, clearFailure: () => setFailure(""), reportFailure: setFailure, change };
+	return { directory, failure, clearFailure: () => setFailure(""), reportFailure: setFailure, change, refresh: read };
 }

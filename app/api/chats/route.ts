@@ -1,6 +1,6 @@
 import { chainsForSelection, formatChainLine } from "@/src/core";
 import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
+import { compactionInFlight, createChat, isTurnRunning, listChats, listUnreadableChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -11,12 +11,16 @@ import type { ChatListItem } from "@/src/core";
  *  (a running spinner per row would double-signal them), so busy means
  *  exactly "a teach turn is in flight". */
 export async function GET() {
-	const chats: ChatListItem[] = listChats().map((c) => ({
+	let summaries: ReturnType<typeof listChats>;
+	try { summaries = listChats(); }
+	catch { return Response.json({ error: "Couldn't load chats" }, { status: 500 }); } // the store logged why
+	const chats: ChatListItem[] = summaries.map((c) => ({
 		...c,
 		busy: isTurnRunning(c.id),
 		compacting: compactionInFlight(c.id),
 	}));
-	return Response.json({ chats });
+	// After listChats(): the scan above is what finds them.
+	return Response.json({ chats, unreadable: listUnreadableChats() });
 }
 
 export async function POST(req: Request) {

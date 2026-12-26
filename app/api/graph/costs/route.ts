@@ -10,10 +10,15 @@
  * Scope (user-decided): the graph pipeline ONLY — teaching turns and
  * sub-agent jobs have their own cost channels elsewhere.
  */
+import { ChatsFolderError } from "@/src/core";
 import { graphCosts } from "@/src/server";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-	return Response.json(graphCosts());
+	try { return Response.json(graphCosts()); }
+	catch (error) {
+		if (error instanceof ChatsFolderError) return Response.json({ error: error.message }, { status: 500 }); // the store logged why
+		throw error;
+	}
 }

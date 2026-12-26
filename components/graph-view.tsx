@@ -1199,7 +1199,7 @@ export function GraphView({
 	const [costs, setCosts] = useState<GraphCostSummary | null>(null);
 	const refreshCosts = useCallback(() => {
 		fetch("/api/graph/costs")
-			.then((res) => res.json() as Promise<GraphCostSummary>)
+			.then((res) => res.ok ? res.json() as Promise<GraphCostSummary> : Promise.reject(new Error("Could not load costs")))
 			.then(setCosts)
 			.catch(() => {});
 	}, []);

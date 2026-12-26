@@ -21,9 +21,61 @@ process.env.LH_DATA_DIR = TMP_DATA;
 
 const { chatStore } = await import("../src/store/chats.ts");
 const { subscribe } = await import("../src/core/events.ts");
+const { PATHS } = await import("../config.ts");
 
 after(() => {
 	fs.rmSync(TMP_DATA, { recursive: true, force: true });
+});
+
+it("keeps valid sessions visible beside malformed records and loads unversioned sessions", () => {
+	const chat = chatStore.createChat("Healthy session");
+	const { version, ...legacy } = chat;
+	const fixtures = {
+		null_record: "null",
+		invalid_json: "{",
+		invalid_date: JSON.stringify({ ...legacy, id: "invalid_date", updatedAt: 123 }),
+		legacy_record: JSON.stringify({ ...legacy, id: "legacy_record" }),
+	};
+	for (const [id, data] of Object.entries(fixtures)) fs.writeFileSync(path.join(PATHS.chats, `${id}.json`), data);
+	try {
+		const byId = new Map(chatStore.listChats().map((summary) => [summary.id, summary]));
+		assert.equal(byId.get(chat.id)?.title, "Healthy session");
+		assert.equal(byId.get("legacy_record")?.kind, "teach");
+		for (const id of ["null_record", "invalid_json", "invalid_date"]) {
+			assert.equal(chatStore.getChat(id), null);
+			assert.ok(!byId.has(id));
+		}
+	} finally {
+		for (const id of Object.keys(fixtures)) fs.unlinkSync(path.join(PATHS.chats, `${id}.json`));
+		chatStore.deleteChat(chat.id);
+	}
+});
+
+it("reuses unchanged summaries and refreshes them on writes, replacement, and removal", (t) => {
+	const { id } = chatStore.createChat("Original");
+	const file = path.join(PATHS.chats, `${id}.json`);
+	const summary = () => chatStore.listChats().find((entry) => entry.id === id);
+	try {
+		const first = summary()!;
+		assert.equal(first.title, "Original");
+		const parse = t.mock.method(JSON, "parse");
+		first.title = "Caller-only change";
+		assert.equal(summary()?.title, "Original");
+		assert.equal(parse.mock.callCount(), 0, "an unchanged record needs no JSON parse");
+
+		chatStore.renameChat(id, "Renamed");
+		assert.equal(summary()?.title, "Renamed");
+		chatStore.saveMessages(id, [{ id: "m", role: "user", content: "Question", timestamp: 1 }]);
+		assert.equal(summary()?.messageCount, 1);
+
+		fs.writeFileSync(`${file}.replacement`, JSON.stringify({ ...chatStore.getChat(id), title: "External replacement" }));
+		fs.renameSync(`${file}.replacement`, file);
+		assert.equal(summary()?.title, "External replacement");
+		fs.unlinkSync(file);
+		assert.equal(summary(), undefined);
+	} finally {
+		chatStore.deleteChat(id);
+	}
 });
 
 describe("chat store events (S6: the silence law)", () => {
