@@ -257,14 +257,17 @@ function renameChat(id: string, title: string): ChatRecord {
  *  into a 404. The record's graph traces and jobs are the route's
  *  choreography (core/graph-deletion.ts), not the store's. */
 function deleteChat(id: string): boolean {
+	const file = chatFile(id);
+	chatSummaries.delete(id);
 	try {
-		fs.unlinkSync(chatFile(id));
-		removeLeftoverTemps(chatFile(id));
-		emit("chats-changed", {}); // only a real removal — the present-entry law
-		return true;
-	} catch {
-		return false; // never existed, already deleted, or unreadable — same answer
+		fs.unlinkSync(file);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		throw error;
 	}
+	removeLeftoverTemps(file);
+	emit("chats-changed", {});
+	return true;
 }
 
 /** Persist the session plan tree (plan tools call this in execute). */

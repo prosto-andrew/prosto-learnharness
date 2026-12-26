@@ -37,6 +37,7 @@ const WIND_DOWN_POLL_MS = 50;
 export type ChatDeleteOutcome =
 	| { ok: false; status: 404; code: "not_found"; error: string }
 	| { ok: false; status: 409; code: "turn_in_flight" | "jobs_running"; error: string; jobIds: string[] }
+	| { ok: false; status: 500; code: "delete_failed"; error: string; graphRevision: number }
 	| { ok: false; status: 503; code: "extraction_winding_down"; error: string }
 	| {
 			ok: true;
@@ -132,7 +133,7 @@ export async function deleteChatSession(chatId: string, mode: ChatDeleteMode): P
  * true-cancelled and awaited, a timeout is a retryable 503. The caller
  * re-checks synchronously before its own sync block. */
 export async function settleChatsForDeletion(chatIds: readonly string[]):
-	Promise<{ chatId: string; failure: Exclude<ChatDeleteOutcome, { ok: true } | { status: 404 }> } | null> {
+	Promise<{ chatId: string; failure: Extract<ChatDeleteOutcome, { status: 409 | 503 }> } | null> {
 	for (const chatId of chatIds) {
 		const blocker = runningWorkBlocker(chatId);
 		if (blocker) return { chatId, failure: blocker };
@@ -157,29 +158,33 @@ export function deleteIdleChatRecord(chatId: string): Extract<ChatDeleteOutcome,
 	const blocker = runningWorkBlocker(chatId);
 	if (blocker) return blocker;
 	if (extractionStatuses().some((run) => run.chatId === chatId)) return { ok: false, status: 503, code: "extraction_winding_down", error: "The session's extraction is still winding down — try again in a moment" };
-	finishChatRecordDeletion(chatId);
-	// ChatStore can swallow unlink failures. Do not tell source deletion to
-	// discard placement/folders while the conversation still exists.
-	if (stores.chatStore.getChat(chatId)) throw new Error("Could not remove the selected session record.");
-	return { ok: true };
+	return finishChatRecordDeletion(chatId);
 }
 
-function finishChatDeletion(chatId: string, mode: ChatDeleteMode): Extract<ChatDeleteOutcome, { ok: true }> {
+function finishChatDeletion(chatId: string, mode: ChatDeleteMode): ChatDeleteOutcome {
 	// THE SYNC BLOCK — no awaits below (see the doc comment). Order:
 	// ledgers → jobs → the chat record.
 	const stats = deleteChatTraces(stores.graphStore, chatId, mode);
-	const jobsRemoved = finishChatRecordDeletion(chatId);
-	return { ok: true, mode, stats, jobsRemoved, graphRevision: graphRevision() };
+	const record = finishChatRecordDeletion(chatId);
+	if (!record.ok) return record;
+	return { ok: true, mode, stats, jobsRemoved: record.jobsRemoved, graphRevision: graphRevision() };
 }
 
-function finishChatRecordDeletion(chatId: string): number {
-	const jobsRemoved = stores.jobStore.deleteJobsForChat(chatId);
-	if (stores.chatStore.deleteChat(chatId)) {
-		discardChatDeliveries(chatId);
-		clearTurnFailure(chatId);
-		sideChats.stopAll(chatId); // a running side answer has nowhere left to land
+function finishChatRecordDeletion(chatId: string): Extract<ChatDeleteOutcome, { status: 404 | 500 }> | { ok: true; jobsRemoved: number } {
+	let jobsRemoved: number;
+	try {
+		jobsRemoved = stores.jobStore.deleteJobsForChat(chatId);
+		if (!stores.chatStore.deleteChat(chatId)) {
+			return { ok: false, status: 404, code: "not_found", error: "No such session" };
+		}
+	} catch (error) {
+		console.error(`[chat ${chatId}] deletion failed:`, error);
+		return { ok: false, status: 500, code: "delete_failed", error: "Could not finish deleting the session. Some entries may already have been removed; refresh or retry.", graphRevision: graphRevision() };
 	}
-	return jobsRemoved;
+	discardChatDeliveries(chatId);
+	clearTurnFailure(chatId);
+	sideChats.stopAll(chatId); // a running side answer has nowhere left to land
+	return { ok: true, jobsRemoved };
 }
 
 /** One session's coverage read (extraction-UX redesign, owner dispatch

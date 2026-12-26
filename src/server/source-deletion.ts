@@ -8,7 +8,7 @@ import { deleteIdleChatRecord, runningWorkBlocker, settleChatsForDeletion } from
 import { graphRevision } from "./graph.ts";
 
 export class SourceDeletionError extends Error {
-	constructor(message: string, public status = 400, public code = "invalid_source_deletion") { super(message); }
+	constructor(message: string, public status = 400, public code = "invalid_source_deletion", public graphRevision?: number) { super(message); }
 }
 export interface SourceDeletionRequest { sourceIds: string[]; folderIds: string[]; deleteSessions: boolean }
 export function parseSourceDeletion(raw: unknown): SourceDeletionRequest {
@@ -22,6 +22,13 @@ export function parseSourceDeletion(raw: unknown): SourceDeletionRequest {
 	const result = { sourceIds: ids(r.sourceIds), folderIds: ids(r.folderIds), deleteSessions: r.deleteSessions };
 	if (!result.sourceIds.length && !result.folderIds.length) throw new SourceDeletionError("Select at least one source or folder.");
 	return result;
+}
+
+/** One session of a batch could not be removed. An I/O failure names it: the
+ * batch may be half done, and the user has to know which session to free. */
+function recordFailure(title: string | null, outcome: Exclude<ReturnType<typeof deleteIdleChatRecord>, { ok: true }>, others: string): SourceDeletionError {
+	if (outcome.status !== 500) return new SourceDeletionError(outcome.error, outcome.status, outcome.code);
+	return new SourceDeletionError(`Could not delete “${title ?? "Untitled"}”. ${others} may already have been removed; refresh or retry.`, 500, outcome.code, outcome.graphRevision);
 }
 
 /** A single synchronous deletion stretch, after the same global extraction
@@ -44,7 +51,7 @@ export function deleteSources(raw: unknown): SourceDirectory & { graphRevision: 
 	for (const entry of targets) {
 		if (entry.kind === "chat" && request.deleteSessions) {
 			const outcome = deleteIdleChatRecord(entry.id);
-			if (!outcome.ok) throw new SourceDeletionError(outcome.error, outcome.status, outcome.code);
+			if (!outcome.ok) throw recordFailure(entry.label, outcome, "Some entries");
 			removed.add(entry.id);
 		} else if (entry.kind !== "chat") removed.add(entry.id);
 	}
@@ -141,7 +148,7 @@ export async function deleteFolderWithSessions(folderId: string, mode: ChatDelet
 	deleteSourcesTraces(stores.graphStore, chatIds, mode);
 	for (const id of chatIds) {
 		const outcome = deleteIdleChatRecord(id);
-		if (!outcome.ok) throw new SourceDeletionError(outcome.error, outcome.status, outcome.code);
+		if (!outcome.ok) throw recordFailure(labels.get(id) ?? null, outcome, "Some sessions in the folder");
 	}
 	const state = structuredClone(directory.organization);
 	const folderIds = new Set(targets.folderIds);

@@ -78,6 +78,20 @@ it("reuses unchanged summaries and refreshes them on writes, replacement, and re
 	}
 });
 
+it("distinguishes an unlink error from a missing file", () => {
+	const { id } = chatStore.createChat("Unlink error");
+	const file = path.join(PATHS.chats, `${id}.json`);
+	fs.unlinkSync(file);
+	fs.mkdirSync(file);
+	try {
+		assert.throws(() => chatStore.deleteChat(id), (error: NodeJS.ErrnoException) =>
+			error.code === "EISDIR" || error.code === "EPERM" || error.code === "EACCES");
+	} finally {
+		fs.rmdirSync(file);
+	}
+	assert.equal(chatStore.deleteChat(id), false);
+});
+
 describe("chat store events (S6: the silence law)", () => {
 	it("createChat, renameChat, deleteChat each announce chats-changed", () => {
 		let announces = 0;

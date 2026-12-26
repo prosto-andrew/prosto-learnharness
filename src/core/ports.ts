@@ -87,7 +87,7 @@ export interface ChatStore {
 	 * stays put, so sidebar order never churns on a rename. */
 	renameChat(id: string, title: string): ChatRecord;
 	/** Delete the session record entirely (session-deletion wave 6, owner
-	 *  2026-09-22). False when the id is unknown. The graph-ledger purge and
+	 *  2026-09-22). False when the file is absent. Throws on I/O failure. The graph-ledger purge and
 	 *  job cleanup are the caller's choreography (core/graph-deletion.ts +
 	 *  the DELETE route), not the store's. */
 	deleteChat(id: string): boolean;
@@ -202,7 +202,7 @@ export interface JobStore {
 	/** Delete every job record for a chat — running or finished (session-
 	 *  deletion wave 6). Returns how many files were removed. The deletion
 	 *  route refuses while jobs are still running, so by the time this
-	 *  fires every record is terminal. */
+	 *  fires every record is terminal. Throws on I/O failure. */
 	deleteJobsForChat(chatId: string): number;
 }
 

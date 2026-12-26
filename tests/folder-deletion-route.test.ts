@@ -141,3 +141,20 @@ it("rechecks after yielding for extraction wind-down, before starting destructiv
 	assert.ok([teach, practice, kept].every((chat) => stores.chatStore.getChat(chat.id)));
 	assert.equal(stores.graphStore.readNodes().length, 3);
 });
+
+it("a session that cannot be removed is named, and the failure carries the graph revision", async (t) => {
+	const { teach } = setup();
+	const remaining = stores.chatStore.deleteChat;
+	t.mock.method(console, "error", () => {});
+	t.mock.method(stores.chatStore, "deleteChat", (id: string) => {
+		if (id === teach.id) throw Object.assign(new Error("File is in use"), { code: "EPERM" });
+		return remaining(id);
+	});
+	const response = await remove("outer", "delete-nodes");
+	assert.equal(response.status, 500);
+	const body = await response.json() as { error: string; code: string; graphRevision: number };
+	assert.equal(body.code, "delete_failed");
+	assert.equal(body.error, "Could not delete “Inner teaching”. Some sessions in the folder may already have been removed; refresh or retry.");
+	assert.ok(body.graphRevision > 0);
+	assert.ok(stores.chatStore.getChat(teach.id));
+});

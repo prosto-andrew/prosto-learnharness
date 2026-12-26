@@ -111,22 +111,28 @@ function findJobByToolCallId(chatId: string, toolCallId: string): JobRecord | nu
 
 /** Delete every job record file for a chat (session-deletion wave 6) —
  *  running or finished, they are the chat's records and die with it.
- *  Returns how many files were removed. The deletion route refuses while
- *  jobs are still running, so every record here is terminal. */
+ *  Returns how many files were removed. Throws when a file cannot be
+ *  removed, so the session stays and its deletion can be retried. The
+ *  deletion route refuses while jobs are still running, so every record
+ *  here is terminal. */
 function deleteJobsForChat(chatId: string): number {
 	let removed = 0;
-	for (const job of listJobs(chatId)) {
-		try {
-			fs.unlinkSync(jobFile(job.id));
+	try {
+		for (const job of listJobs(chatId)) {
+			try {
+				fs.unlinkSync(jobFile(job.id));
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; // already gone
+				throw error;
+			}
 			removeLeftoverTemps(jobFile(job.id));
 			removed++;
-		} catch {
-			/* already gone — the count is best-effort truth */
 		}
+	} finally {
+		// Only when something actually died — a zero-file delete wrote nothing
+		// (the endTurn present-entry law).
+		if (removed > 0) emit("jobs-changed", { chatId });
 	}
-	// Only when something actually died — a zero-file delete wrote nothing
-	// (the endTurn present-entry law).
-	if (removed > 0) emit("jobs-changed", { chatId });
 	return removed;
 }
 

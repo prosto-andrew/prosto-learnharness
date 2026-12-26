@@ -8,6 +8,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "lh-source-deletion-"));
 process.env.LH_DATA_DIR = root; process.env.LH_AUTH_FILE = path.join(root, "auth.json");
 fs.writeFileSync(process.env.LH_AUTH_FILE, "{}\n");
 const { DELETE } = await import("../app/api/graph/sources/route.ts");
+const { DELETE: deleteSession } = await import("../app/api/chats/[id]/route.ts");
 const { stores } = await import("../src/server/stores.ts");
 const { sourceDirectory } = await import("../src/server/source-organization.ts");
 const { SOURCE_ORGANIZATION_FILE } = await import("../config.ts");
@@ -103,7 +104,7 @@ it("explicit session deletion uses existing cleanup, including jobs, while other
 	assert.deepEqual(stores.graphStore.readNodes()[0]?.provenance.map((p) => p.chatId), ["b"]);
 	assert.deepEqual(sourceDirectory.read().organization.folders, []);
 });
-it("a swallowed session-unlink failure retains placement and folders, reports partial failure, and permits explicit retry", async () => {
+it("a session-unlink failure retains placement and folders, reports partial failure, and permits explicit retry", async () => {
 	const chat = stores.chatStore.createChat("Cannot unlink yet");
 	stores.chatStore.saveMessages(chat.id, [{ id: "m", role: "user", content: "Keep these messages on failure.", timestamp: 1 }]);
 	const before = stores.chatStore.getChat(chat.id);
@@ -112,10 +113,10 @@ it("a swallowed session-unlink failure retains placement and folders, reports pa
 	const organization = fs.readFileSync(SOURCE_ORGANIZATION_FILE, "utf8");
 	const deleteChat = stores.chatStore.deleteChat;
 	try {
-		stores.chatStore.deleteChat = () => false; // the store swallows unlink/I/O errors
+		stores.chatStore.deleteChat = () => { throw Object.assign(new Error("File is in use"), { code: "EPERM" }); };
 		const response = await remove([chat.id, "zero"], ["outer", "inner", "empty"], true);
 		assert.equal(response.status, 500);
-		assert.match((await response.json()).error, /Some entries may already have been removed/);
+		assert.equal((await response.json()).error, "Could not delete “Cannot unlink yet”. Some entries may already have been removed; refresh or retry.");
 		assert.deepEqual(stores.chatStore.getChat(chat.id), before);
 		assert.equal(fs.readFileSync(SOURCE_ORGANIZATION_FILE, "utf8"), organization, "no placement or selected folder is discarded on failed record removal");
 		assert.deepEqual(stores.graphStore.readNodes(), [], "earlier graph writes are honest partial progress");
@@ -124,6 +125,25 @@ it("a swallowed session-unlink failure retains placement and folders, reports pa
 	assert.equal((await remove([chat.id, "zero"], ["outer", "inner", "empty"], true)).status, 200);
 	assert.equal(stores.chatStore.getChat(chat.id), null);
 	assert.deepEqual(sourceDirectory.read().organization, { version: 1, folders: [], placements: {} });
+});
+
+it("single-session DELETE reports an unlink error and can finish on retry", async (t) => {
+	const chat = stores.chatStore.createChat("Retry deletion");
+	stores.graphStore.appendNode(node("chat_unique", [chat.id]));
+	const removeSession = () => deleteSession(new Request("http://localhost/session?mode=delete-nodes", { method: "DELETE" }), { params: Promise.resolve({ id: chat.id }) });
+	const unlink = t.mock.method(stores.chatStore, "deleteChat", () => {
+		throw Object.assign(new Error("File is in use"), { code: "EPERM" });
+	});
+	const failure = await removeSession();
+	assert.equal(failure.status, 500);
+	const { code, graphRevision } = await failure.json();
+	assert.equal(code, "delete_failed");
+	assert.ok(graphRevision > 0, "the purged graph's new revision comes with the failure");
+	assert.ok(stores.chatStore.getChat(chat.id));
+	unlink.mock.restore();
+	assert.equal((await removeSession()).status, 200);
+	assert.equal(stores.chatStore.getChat(chat.id), null);
+	assert.deepEqual(stores.graphStore.readNodes(), []);
 });
 it("preflights every selected session's running turn/jobs before deleting any selected imports", async () => {
 	const chat = stores.chatStore.createChat("Busy"); book("a");

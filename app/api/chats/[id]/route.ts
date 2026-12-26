@@ -109,6 +109,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 				error: outcome.error,
 				code: outcome.code,
 				...("jobIds" in outcome ? { jobIds: outcome.jobIds } : {}),
+				// The graph traces go first: a failed deletion may have changed the graph.
+				...("graphRevision" in outcome ? { graphRevision: outcome.graphRevision } : {}),
 		},
 			{ status: outcome.status },
 		);

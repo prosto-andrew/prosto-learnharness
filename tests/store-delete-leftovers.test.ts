@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -67,4 +68,33 @@ describe("deleting records removes their crash leftovers", () => {
 		promptOverrides.deleteOverride("system-prompt.md");
 		assert.deepEqual(leftovers(PROMPTS_OVERRIDE_DIR), []);
 	});
+});
+
+it("a job file that cannot be removed fails the session's deletion and leaves the session for a retry", async (t) => {
+	const { deleteChatSession } = await import("../src/server/chats.ts");
+	const { subscribe } = await import("../src/core/events.ts");
+	t.mock.method(console, "error", () => {});
+	const chat = chatStore.createChat("locked job");
+	const jobs = ["free", "locked"].map((toolCallId) => jobStore.createJob({ kind: "research", chatId: chat.id, toolCallId }));
+	// Newest first: the free job goes before the locked one.
+	jobStore.updateJob(jobs[0]!.id, { status: "done", delivery: { kind: "result", status: "delivered" }, updatedAt: "2026-12-02T00:00:00.000Z" });
+	jobStore.updateJob(jobs[1]!.id, { status: "done", delivery: { kind: "result", status: "delivered" }, updatedAt: "2026-12-01T00:00:00.000Z" });
+	const unlink = fs.unlinkSync;
+	const lock = t.mock.method(fs, "unlinkSync", (file: fs.PathLike) => {
+		if (String(file).endsWith(`${jobs[1]!.id}.json`)) throw Object.assign(new Error("in use"), { code: "EPERM" });
+		return unlink(file);
+	});
+	syncBuiltinESMExports();
+	t.after(() => { lock.mock.restore(); syncBuiltinESMExports(); });
+	let announced = 0;
+	const stop = subscribe((event) => { if (event.type === "jobs-changed") announced++; });
+	const failed = await deleteChatSession(chat.id, "preserve-graph");
+	stop();
+	assert.equal(!failed.ok && failed.code, "delete_failed");
+	assert.ok(chatStore.getChat(chat.id), "the session stays deletable");
+	assert.deepEqual(jobStore.listJobs(chat.id).map((job) => job.id), [jobs[1]!.id]);
+	assert.equal(announced, 1, "the job that did go is announced");
+	lock.mock.restore(); syncBuiltinESMExports();
+	assert.equal((await deleteChatSession(chat.id, "preserve-graph")).ok, true);
+	assert.deepEqual(jobStore.listJobs(chat.id), []);
 });

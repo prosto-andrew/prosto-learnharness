@@ -6,7 +6,7 @@ import { parseHTML } from "linkedom";
 import { HostDialog } from "../components/host-dialog.tsx";
 import { InteractionLayersProvider, useInteractionLayers, type InteractionLayersController } from "../components/interaction-layers.tsx";
 import { DeleteSourceDialog } from "../components/delete-source-dialog.tsx";
-import { DeleteSessionDialog } from "../components/delete-session-dialog.tsx";
+import { DeleteFolderDialog, DeleteSessionDialog, folderDeleteCopy } from "../components/delete-session-dialog.tsx";
 import { DeleteNodeDialog } from "../components/delete-node-dialog.tsx";
 import { AbortTurnDialog } from "../components/abort-turn-dialog.tsx";
 import { SetupDialog } from "../components/setup-dialog.tsx";
@@ -186,4 +186,23 @@ for (const provider of ["chatgpt", "native"] as const) it(`${provider} return-to
 	await act(async () => cancellation.resolve());
 	assert.equal(f.controller().getSnapshot().length, 1);
 	delete window.lh;
+});
+
+for (const kind of ["session", "folder"] as const) it(`a ${kind} deletion that fails half way tells an open graph to refetch; a refusal does not`, async () => {
+	const f = fixture(); let revisions = 0;
+	const onRevision = () => { revisions++; };
+	window.addEventListener("lh:graph-revision", onRevision);
+	const chat = { id: "fixture", title: "Fixture" };
+	const folder = { id: "fixture", name: "Fixture", copy: folderDeleteCopy({ sessions: 1, subfolders: 0, notes: 0, parentName: null }), scope: { parentId: null, folderIds: ["fixture"], chatIds: ["c"], noteIds: [] } };
+	const unexpected = () => assert.fail("nothing was fully deleted");
+	await f.render(kind === "session" ? <DeleteSessionDialog chat={chat} onClose={() => {}} onDeleted={unexpected} />
+		: <DeleteFolderDialog folder={folder} onClose={() => {}} onDeleted={unexpected} onStale={unexpected} />);
+	globalThis.fetch = async () => Response.json({ error: "Busy", code: "turn_in_flight" }, { status: 409 });
+	await click(byTest("delete-confirm"));
+	assert.equal(revisions, 0, "a refusal touched nothing");
+	globalThis.fetch = async () => Response.json({ error: "Partly deleted", code: "delete_failed", graphRevision: 5 }, { status: 500 });
+	await click(byTest("delete-confirm"));
+	assert.equal(revisions, 1);
+	assert.match(byTest("delete-failure").textContent!, /Partly deleted/);
+	window.removeEventListener("lh:graph-revision", onRevision);
 });

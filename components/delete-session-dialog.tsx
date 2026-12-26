@@ -52,6 +52,12 @@ export function folderDeleteCopy(input: { sessions: number; subfolders: number; 
 	};
 }
 
+/** A deletion that failed on disk may already have removed graph traces:
+ *  have an open graph refetch, as the sidebar does after a success. */
+function announceGraphRevision(revision: number | undefined) {
+	window.dispatchEvent(new CustomEvent("lh:graph-revision", { detail: { revision } }));
+}
+
 /**
  * Session deletion (wave 6 chunk A; owner flow rework 2026-09-24) — THE
  * destructive-confirmation surface, portaled z-50 like the setup dialog,
@@ -119,6 +125,7 @@ export function DeleteSessionDialog({
 			if (!res.ok) {
 				// 409 (turn/jobs running) and 503 (extraction winding down) are
 				// both retryable — keep the dialog open, show the server's line.
+				if (res.status === 500) announceGraphRevision(body.graphRevision);
 				setFailure({ code: body.code ?? "error", error: body.error ?? `Delete failed (${res.status})` });
 				setBusy(false);
 				return;
@@ -296,6 +303,7 @@ export function DeleteFolderDialog({
 				return;
 			}
 			if (!res.ok) {
+				if (res.status === 500) announceGraphRevision(body.graphRevision);
 				setFailure({ code: body.code ?? "error", error: body.error ?? `Delete failed (${res.status})` });
 				setBusy(false);
 				return;
