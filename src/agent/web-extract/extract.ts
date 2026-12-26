@@ -25,7 +25,7 @@ export async function extractPage(html: string, { plain = false, signal }: { pla
 		: `This page is too complex to read within ${Math.round(timeoutMs / 1000)} seconds. If the source is worth it, call web_fetch again with plain: true; otherwise use another source.`);
 	// Unbundled, at a cwd-relative path, like the image workers (next.config.ts
 	// ships the file and its packages; the standalone server's cwd is its root).
-	const worker = new Worker(path.join(process.cwd(), "src/agent/web-extract/extract-worker.mjs"), { resourceLimits: { maxOldGenerationSizeMb: heapMb } });
+	const worker = new Worker(path.join(/* turbopackIgnore: true */ process.cwd(), "src/agent/web-extract/extract-worker.mjs"), { resourceLimits: { maxOldGenerationSizeMb: heapMb } });
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let abort: (() => void) | undefined;
 	try {

@@ -33,9 +33,10 @@ jobs:
       - run: npm test
       - name: Plugin package tests
         run: |
-          for plugin in coding-questions drawing-pad flashcards rich-code-blocks ui-showcase; do
+          for plugin in coding-questions drawing-pad flashcards rich-code-blocks session-notes ui-showcase; do
             npm --prefix "plugins/$plugin" test
           done
+      - run: python3 -B -m unittest discover -s tests/skills -v
       - run: npm run lint
 
   standalone:

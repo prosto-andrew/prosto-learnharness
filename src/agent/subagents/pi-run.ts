@@ -1,9 +1,12 @@
-import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type PrepareNextTurnContext } from "@earendil-works/pi-agent-core";
+import type { AgentEvent, AgentMessage, AgentTool, PrepareNextTurnContext } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ToolResultMessage, Usage } from "@earendil-works/pi-ai";
 import { randomUUID } from "node:crypto";
 import { APP_IDENTITY, piEngineFor, type PiEngine } from "../models.ts";
+import { ANTIGRAVITY_PROVIDER } from "../antigravity/constants.ts";
+import { createAppAgent } from "../app-agent.ts";
+import type { RunAcpBinary } from "../antigravity/acp-agent.ts";
 import { usageWasAdmitted } from "../subscription-request-cycle.ts";
-import { createWorkerRequestScope } from "../worker-request-admission.ts";
+import { acquireNativeWorkerRequest, createWorkerRequestScope } from "../worker-request-admission.ts";
 import { providerEventObserver } from "../provider-events.ts";
 import { backgroundCaptureStream, createBackgroundCapture } from "../background-capture.ts";
 import type { ModelRole } from "../../../config.ts";
@@ -37,6 +40,8 @@ export interface SubagentRunOptions {
 	role?: ModelRole;
 	/** Explicit engine (also the off-network test seam); required without a role. */
 	engine?: PiEngine;
+	/** Offline native ACP fixture; analogous to an injected Pi stream. */
+	runAcp?: RunAcpBinary;
 	systemPrompt: string;
 	/** Initial transcript (continuation semantics: ends user / toolResult). */
 	messages?: AgentMessage[];
@@ -95,7 +100,10 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 	const maxTurns = opts.maxTurns ?? DEFAULT_SUBAGENT_MAX_TURNS;
 	let turns = 0;
 	let finalRequest = false;
-	const finalTurn = opts.finalTurn;
+	const nativeAcp = engine.model.provider === ANTIGRAVITY_PROVIDER;
+	// A live native session refuses a replaced context, so there the cap ends
+	// the run without the closing request.
+	const finalTurn = nativeAcp ? undefined : opts.finalTurn;
 	// Debug recorder (owner, 2026-10-04): raw provider events per job run.
 	const providerEvents = opts.chatId && opts.role ? providerEventObserver(opts.chatId, `job:${opts.role}`) : undefined;
 	const sessionId = randomUUID();
@@ -103,7 +111,7 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 	// role; do not misattribute them or invent a new capture product surface.
 	const capture = opts.role ? createBackgroundCapture({ role: opts.role, runId: sessionId, sourceId: opts.chatId }) : undefined;
 	const requests = opts.bypassWorkerRequestAdmission ? undefined : createWorkerRequestScope(engine.streamFn, opts.abortSignal);
-	const agent = new Agent({
+	const agent = createAppAgent({
 		identity: APP_IDENTITY,
 		// One unsaved conversation per invocation, stable through every turn.
 		sessionId,
@@ -115,9 +123,10 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 			messages: opts.messages ?? [],
 		},
 		streamFn: backgroundCaptureStream(requests?.streamFn ?? engine.streamFn, capture),
-		prepareRequest: async () => {
+		prepareRequest: async (request) => {
 			if (opts.abortSignal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
 			await opts.beforeRequest?.();
+			if (nativeAcp) capture?.begin(request.model, request.context, request.thinkingLevel);
 		},
 		...(providerEvents ? { onProviderStreamEvent: providerEvents } : {}),
 		// Final-turn wind-down: tools are declared to the provider by transcript
@@ -145,7 +154,7 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 			if (finalTurn && turns === maxTurns - 1 && turn.toolResults.length > 0) finalRequest = true;
 			return undefined;
 		},
-	});
+	}, { onUsage: opts.onUsage, acquireRequest: requests ? acquireNativeWorkerRequest : undefined, runAcp: opts.runAcp });
 
 	const onAbort = () => agent.abort();
 	opts.abortSignal?.addEventListener("abort", onAbort, { once: true });
@@ -172,7 +181,7 @@ export async function runSubagent(tools: AgentTool<any, any>[], opts: SubagentRu
 						}
 						if (!usageWasAdmitted(m.usage)) { if (m.stopReason === "error") errorMessage = m.errorMessage ?? "Subagent provider error"; break; }
 						step++;
-						opts.onUsage?.(m.usage);
+						if (!nativeAcp) opts.onUsage?.(m.usage);
 						opts.onAssistantMessage?.(m, step);
 						if (m.stopReason === "error") errorMessage = m.errorMessage ?? "Subagent provider error";
 					} else if (event.message.role === "toolResult") {

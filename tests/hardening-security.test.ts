@@ -164,6 +164,29 @@ describe("hardening security regressions", () => {
 		assert.equal(isSensitivePath(path.join(sourceDir, "notes.md"), homeDir, authFile, dataDir), false);
 	});
 
+	it("session tools read saved chats, but file tools stay out of the data directory while they are on", async () => {
+		const { chatStore } = await import("../src/store/chats.ts");
+		const { settingsStore } = await import("../src/store/settings.ts");
+		const { grepSavedSessions } = await import("../src/server/session-query/evidence.ts");
+		const { lsTool } = await import("../src/agent/tools/ls.ts");
+		const { grepTool } = await import("../src/agent/tools/grep.ts");
+		const { findTool } = await import("../src/agent/tools/find.ts");
+		fs.writeFileSync(path.join(dataDir, "settings.json"), JSON.stringify({ version: 1, agent: { tools: { query_sessions: true } } }));
+		assert.equal(settingsStore.readSettings()?.agent?.tools?.query_sessions, true);
+		const chat = chatStore.createChat("Saved session"), phrase = "a phrase only the saved chat has";
+		chatStore.saveMessages(chat.id, [{ id: "m1", timestamp: 1, role: "user", content: phrase }]);
+		assert.deepEqual((await grepSavedSessions({ pattern: phrase, literal: true })).hits.map((hit) => hit.session_id), [chat.id]);
+
+		setFileAccessPolicy(() => ({ restricted: false, folders: [] }));
+		const chats = path.join(dataDir, "chats"), denied = /Access denied: .*protected location/;
+		await assert.rejects(async () => readTool.execute!("d1", { path: path.join(chats, `${chat.id}.json`) }), denied);
+		await assert.rejects(async () => lsTool.execute!("d2", { path: chats }), denied);
+		await assert.rejects(async () => grepTool.execute!("d3", { pattern: phrase, path: chats }), denied);
+		await assert.rejects(async () => findTool.execute!("d4", { pattern: "*.json", path: dataDir }), denied);
+		const around = await grepTool.execute!("d5", { pattern: phrase, path: scratch });
+		assert.doesNotMatch(JSON.stringify(around.content), new RegExp(chat.id));
+	});
+
 	it("expandBraces bounds combinatorial explosions at 256 without OOM", () => {
 		const boom = "{a,b}".repeat(9); // 512 combinations > 256
 		const result = expandBraces(boom);
@@ -325,6 +348,7 @@ describe("hardening security regressions", () => {
 				hostReads++;
 				return {
 					communityEnabled: () => true,
+					catalogRecoveryIssue: () => undefined,
 					uninstallFromCatalog: async (id: string, repository: string, revision: string) => { removed.push([id, repository, revision]); },
 				} as unknown as Awaited<ReturnType<Parameters<typeof createCommunityPluginCatalog>[0]["getHost"]>>;
 			},

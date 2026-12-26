@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { readBoundedPdfFile, standardFontsDir } from "./pdf-ops";
+import { pdfWasmDir, readBoundedPdfFile, standardFontsDir } from "./pdf-ops";
 import { svgImageSource } from "../../../lib/svg-image-source";
 import { injectDemoCsp } from "../../../lib/demo-csp";
 
@@ -231,7 +231,7 @@ async function connectBrowserService(): Promise<ConnectedBrowserService | null> 
 			path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", ".."),
 			"--browser-service",
 		];
-		proc = spawn(binary, appArgs, {
+		proc = spawn(/* turbopackIgnore: true */ binary, appArgs, {
 			// Cast: the sanitizer is pure over a loose record; NODE_ENV is
 			// always present in a real process.env.
 			env: browserServiceSpawnEnv(process.env) as NodeJS.ProcessEnv,
@@ -727,7 +727,7 @@ async function renderPdfPages(
 	// Standard-font data as a directory path (live-smoke finding 2026-09-19:
 	// without it pdfjs renders non-embedded standard fonts via fallback);
 	// verbosity 0 = errors only (JBIG2 noise on scanned PDFs).
-	const loadingTask = pdfjs.getDocument({ data, standardFontDataUrl: standardFontsDir(), verbosity: 0, enableXfa: false, useWorkerFetch: false });
+	const loadingTask = pdfjs.getDocument({ data, standardFontDataUrl: standardFontsDir(), wasmUrl: pdfWasmDir(), verbosity: 0, enableXfa: false, useWorkerFetch: false });
 	try {
 		const doc = await loadingTask.promise;
 		const out: RenderedPdfPage[] = [];

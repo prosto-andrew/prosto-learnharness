@@ -15,6 +15,8 @@ import { isTurnRunning } from "./turn-liveness.ts";
 import { clearTurnFailure } from "./turn-runs.ts";
 import { discardChatDeliveries } from "./jobs.ts";
 import { sideChats } from "./side-chat.ts";
+import { closeLiveAcpSession } from "../agent/antigravity/acp-agent.ts";
+import { projectNativePoseMessages } from "./antigravity-pose.ts";
 
 /**
  * Server-side chat entries for the transport layer (app/api/chats*,
@@ -28,7 +30,8 @@ import { sideChats } from "./side-chat.ts";
  * argument.
  */
 
-export const { createChat, getChat, listChats, listUnreadableChats } = stores.chatStore;
+export const { createChat, getChat, listUnreadableChats } = stores.chatStore;
+export const listChats = () => stores.chatStore.listChats(record => projectNativePoseMessages(record));
 export { titleFromPrompt };
 export type { ChatDeleteMode, ChatDeletionStats } from "../core/graph-deletion.ts";
 
@@ -187,6 +190,9 @@ function finishChatRecordDeletion(chatId: string): Extract<ChatDeleteOutcome, { 
 		console.error(`[chat ${chatId}] deletion failed:`, error);
 		return { ok: false, status: 500, code: "delete_failed", error: "Could not finish deleting the session. Some entries may already have been removed; refresh or retry.", graphRevision: graphRevision() };
 	}
+	// Retire only our local runtime/cache. The native CLI history belongs
+	// to the user's account and is never deleted with a LearnHarness chat.
+	void closeLiveAcpSession(chatId);
 	discardChatDeliveries(chatId);
 	clearTurnFailure(chatId);
 	clearExtractionError(chatId);

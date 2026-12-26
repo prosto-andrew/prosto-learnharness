@@ -13,6 +13,7 @@
  * /auth/grant (their docs, token-based auth FAQ) — plain read/transcribe
  * keys return FORBIDDEN here.
  */
+import { isIP } from "node:net";
 import { keyValue } from "@/src/server";
 
 const NO_STORE = { "Cache-Control": "no-store" } as const;
@@ -27,6 +28,30 @@ function formatTokenGrantError(status: number): string {
 		return "Deepgram rejected authentication (401): check your Deepgram API key in Settings → Providers → Dictation and replace it if invalid or revoked.";
 	}
 	return `Deepgram token grant failed (${status})`;
+}
+
+const NETWORK_CODES = new Set([
+	"ETIMEDOUT", "ENETUNREACH", "EHOSTUNREACH", "ECONNREFUSED", "ECONNRESET",
+	"ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/** Error messages and arbitrary cause fields can contain private data. Only
+ * describe recognized network failures, with bounded numeric endpoints. */
+function formatConnectFailures(cause: unknown): string[] {
+	const attempts: unknown[] = cause instanceof AggregateError ? cause.errors : [cause];
+	return attempts.slice(0, 8).flatMap((attempt) => {
+		if (typeof attempt !== "object" || attempt === null) return [];
+		const { code, address, port, hostname } = attempt as Record<string, unknown>;
+		if (typeof code !== "string" || !NETWORK_CODES.has(code)) return [];
+		if (typeof address === "string" && address.length <= 45 && !address.includes("%") &&
+			typeof port === "number" && Number.isInteger(port) && port > 0 && port <= 65535) {
+			const family = isIP(address);
+			if (family === 4) return [`${code} ${address}:${port}`];
+			if (family === 6) return [`${code} [${address}]:${port}`];
+		}
+		if (hostname === "api.deepgram.com") return [`${code} api.deepgram.com`];
+		return [code];
+	});
 }
 
 export async function POST() {
@@ -55,7 +80,10 @@ export async function POST() {
 			return Response.json({ message: "Deepgram grant returned no token" }, { status: 502, headers: NO_STORE });
 		}
 		return Response.json({ token: data.access_token }, { headers: NO_STORE });
-	} catch {
-		return Response.json({ message: "Deepgram unreachable" }, { status: 502, headers: NO_STORE });
+	} catch (error) {
+		const detail = error instanceof Error ? formatConnectFailures(error.cause).join(", ") : "";
+		const message = detail ? `Deepgram unreachable (${detail})` : "Deepgram unreachable";
+		console.error(`[stt] ${message}`);
+		return Response.json({ message }, { status: 502, headers: NO_STORE });
 	}
 }

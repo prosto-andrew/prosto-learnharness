@@ -16,6 +16,7 @@ export * from "./contracts/chat.ts";
 export * from "./contracts/jobs.ts";
 export * from "./contracts/probe.ts";
 export * from "./contracts/models.ts";
+export type * from "./contracts/model-catalog-http.ts";
 
 /** Why a session file is missing from the list (shown in the sidebar as is). */
 export type UnreadableChatReason =
@@ -23,6 +24,7 @@ export type UnreadableChatReason =
 	| "missing required fields"
 	| "file name doesn't match the chat id"
 	| "written by a newer app version"
+	| "damaged side conversations"
 	| "couldn't read the file"
 	| "couldn't build the summary";
 

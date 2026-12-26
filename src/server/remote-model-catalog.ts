@@ -108,6 +108,9 @@ function checkedCompat(api: Api, baselines: readonly Model<Api>[], raw: unknown)
 		claims[key] = value;
 	}
 	if (rule.validator.errors(claims).length) throw new Error("Invalid pi.dev model compatibility");
+	// Pi allows any number here; the feed gets upstream's bound.
+	const { vllmPriority } = claims;
+	if (vllmPriority !== undefined && !(Number.isInteger(vllmPriority) && Math.abs(vllmPriority as number) <= 1000)) throw new Error("Invalid pi.dev model compatibility");
 	// If a thinking format needs a template, accept only an exact profile
 	// shipped for this route and pass the bundled copy, never feed arguments.
 	const { chatTemplateArgs, chatTemplateKwargs, ...flags } = claims;
