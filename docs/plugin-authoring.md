@@ -1200,7 +1200,8 @@ API keys in `credentials.json` directly in `ctx.dataDirectory`. The shared agent
 access guard refuses reads of that filename and its `.credentials.json-<uuid>.tmp`
 atomic-write temporary; recursive file searches skip them. This is a filename/location
 convention, not a secret store, sandbox, content scanner or guarantee that file names
-are hidden. Other plugin data remains subject to the ordinary file access policy.
+are hidden. In this build the agent file tools refuse the whole
+app data directory, so other plugin data is closed to them as well.
 
 `ctx.learning` is read-only:
 

@@ -61,7 +61,7 @@ const rowSchema = z.object({
 	maxTokens: tokens,
 });
 
-// Pi 1.6.1's Google transports send a mapped thinking level only as one of
+// Pi's Google transports send a mapped thinking level only as one of
 // these (case-insensitively) and throw on anything else at request time, e.g.
 // a "max" mapping written for a newer Pi. Such a level is dropped (null), so
 // pickers stop offering it and pinned levels clamp to the nearest sendable one.

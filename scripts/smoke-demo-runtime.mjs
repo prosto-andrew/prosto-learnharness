@@ -91,7 +91,7 @@ async function renderPayloadPdf(root, { pdfEntry, worker, canvasEntry }, inside,
 		// The input is the existing synthetic 64×64 CCITT G4 test fixture;
 		// only its bytes (not any checkout modules) enter the payload probe.
 		const data = new Uint8Array(fs.readFileSync(new URL("../tests/fixtures/scanned-ccitt.pdf", import.meta.url)));
-		task = pdfjs.getDocument({ data, standardFontDataUrl: fonts + "/", wasmUrl: wasm + "/", verbosity: 0 });
+		task = pdfjs.getDocument({ data, standardFontDataUrl: fonts + "/", wasmUrl: wasm + "/", verbosity: 0, enableXfa: false, useWorkerFetch: false });
 		const doc = await task.promise;
 		assert.equal(doc.numPages, 1);
 		const page = await doc.getPage(1);

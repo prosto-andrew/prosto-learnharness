@@ -160,6 +160,11 @@ describe("hardening security regressions", () => {
 		]) {
 			assert.equal(isSensitivePath(path.join(homeDir, rel), homeDir, authFile, dataDir), true, rel);
 		}
+		// The Electron shell started from a checkout uses its own "LearnHarness-dev" profile.
+		for (const parent of ["Library/Application Support", "AppData/Roaming", ".config"]) {
+			assert.equal(isSensitivePath(path.join(homeDir, parent, "LearnHarness-dev", "auth.json"), homeDir, authFile, dataDir), true, parent);
+			assert.equal(isSensitivePath(path.join(homeDir, parent, "LearnHarness-notes", "a.md"), homeDir, authFile, dataDir), false, parent);
+		}
 		assert.equal(isSensitivePath(path.join(dataDir, "chats", "c1.json"), homeDir, authFile, dataDir), true);
 		assert.equal(isSensitivePath(path.join(sourceDir, "notes.md"), homeDir, authFile, dataDir), false);
 	});
@@ -249,6 +254,18 @@ describe("hardening security regressions", () => {
 		} finally {
 			delete process.env.LH_ENABLE_JINA_READER;
 			safeFetchOverride.current = undefined;
+		}
+	});
+
+	it("web_fetch describes a reader service only when Jina is opted in", () => {
+		const describeFetch = () => createWebTools(() => null).web_fetch!.description;
+		assert.doesNotMatch(describeFetch(), /reader service/);
+		assert.match(describeFetch(), /a page rendered by JavaScript may fail with an error/);
+		process.env.LH_ENABLE_JINA_READER = "1";
+		try {
+			assert.match(describeFetch(), /JS-rendered pages fall back to a reader service/);
+		} finally {
+			delete process.env.LH_ENABLE_JINA_READER;
 		}
 	});
 

@@ -161,7 +161,9 @@ export function createWebTools(search: () => SearchProvider | null): Record<stri
 			label: "web_fetch",
 			description:
 				"Fetch a web page and extract its readable content as markdown (Readability). " +
-				"Handles HTML pages and plain text; JS-rendered pages fall back to a reader service.",
+				(process.env.LH_ENABLE_JINA_READER === "1"
+					? "Handles HTML pages and plain text; JS-rendered pages fall back to a reader service."
+					: "Handles HTML pages and plain text; a page rendered by JavaScript may fail with an error."),
 			parameters: webFetchInput,
 			execute: serverExecute("web_fetch", webFetchInput, async ({ url, plain }, { signal }): Promise<string> => {
 				try {

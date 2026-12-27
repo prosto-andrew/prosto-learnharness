@@ -229,11 +229,11 @@ test("wire behavior survives validated refresh and offline restore; mixed shard 
 	assert.deepEqual(startupModels(scratch), [null, null, null]);
 });
 
-test("Google rows offer only thinking levels Pi 1.6.1's Google transport can send", async (t) => {
+test("Google rows offer only thinking levels Pi's Google transport can send", async (t) => {
 	for (const key of AUTH_PROVIDER_ENV_VARS) delete process.env[key];
 	process.env.GEMINI_API_KEY = "synthetic-gemini-key";
 	// pi.dev's google/gemini-4-neon shape (2026-11-25), plus a "max" mapping:
-	// Pi 1.6.1's Google transport sends "xhigh" and lowercases "HIGH", but
+	// Pi's Google transport sends "xhigh" and lowercases "HIGH", but
 	// still throws on "max". "constructor" passes the row schema but is no
 	// Google level (prototype key).
 	const gemini = {
@@ -273,7 +273,7 @@ test("compat settings follow Pi's schema for each transport; settings Pi does no
 	process.env.GEMINI_API_KEY = "synthetic-gemini-key";
 	process.env.MISTRAL_API_KEY = "synthetic-mistral-key";
 	process.env.GROQ_API_KEY = "synthetic-groq-key";
-	// Pi 1.6.1 declares supportsStrictMode for Google and Mistral. A setting Pi
+	// Pi declares supportsStrictMode for Google and Mistral. A setting Pi
 	// does not declare for the route has no wire effect there: a Completions
 	// flag or a template on Google, or a flag from a newer Pi.
 	const gemini = {

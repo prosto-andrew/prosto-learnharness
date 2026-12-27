@@ -1,5 +1,5 @@
 /**
- * POST-less BYOK mint: the renderer never holds the real Deepgram key.
+ * BYOK mint, POST only: the renderer never holds the real Deepgram key.
  *
  * The key lives server-side only (auth.json → process.env in the desktop
  * app; .env.local in dev — same seam as OPENROUTER_API_KEY). A dictation
