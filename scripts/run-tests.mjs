@@ -35,7 +35,15 @@ const tempDataDir = process.env.LH_DATA_DIR
 	? null
 	: fs.mkdtempSync(path.join(os.tmpdir(), "lh-test-data-"));
 
+// Without LH_AUTH_FILE the suite would read the developer's own auth.json. The
+// app also looks for *-credentials.json beside it, hence a folder of its own.
+const tempAuthDir = process.env.LH_AUTH_FILE
+	? null
+	: fs.mkdtempSync(path.join(os.tmpdir(), "lh-test-auth-"));
+const tempAuthFile = tempAuthDir && path.join(tempAuthDir, "auth.json");
+
 try {
+	if (tempAuthFile) fs.writeFileSync(tempAuthFile, "{}\n", { mode: 0o600 });
 	const result = spawnSync(process.execPath, args, {
 		cwd: root,
 		stdio: "inherit",
@@ -43,12 +51,16 @@ try {
 			...process.env,
 			NODE_ENV: "test",
 			...(tempDataDir ? { LH_DATA_DIR: tempDataDir } : {}),
+			...(tempAuthFile ? { LH_AUTH_FILE: tempAuthFile } : {}),
 		},
 	});
 
 	if (result.error) throw result.error;
 	process.exitCode = result.status ?? 1;
 } finally {
+	if (tempAuthDir) {
+		fs.rmSync(tempAuthDir, { recursive: true, force: true });
+	}
 	if (tempDataDir) {
 		fs.rmSync(tempDataDir, { recursive: true, force: true });
 	}
