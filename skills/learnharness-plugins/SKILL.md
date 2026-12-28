@@ -1,6 +1,6 @@
 ---
 name: learnharness-plugins
-description: Build, inspect, debug, or package trusted-local LearnHarness plugins using the public API. Covers views/actions/settings, host UI, session extensions, learning-data readers, model calls, plugin lifecycle, release ZIP preflight, and automatic Community catalog discovery.
+description: Build, inspect, debug, or package trusted-local LearnHarness plugins using the public API. Use when the user wants to create, change, fix, install or release a LearnHarness plugin, or asks about its manifest, views, actions, settings, session extensions, learning-data readers, model calls or release ZIP.
 ---
 
 # LearnHarness plugin authoring
@@ -62,6 +62,12 @@ The included no-build examples can be copied directly; they do not need npm setu
 
 ## Release and get discovered
 
+> **This hardened build keeps the Community catalog closed.** Unless it runs with
+> `LH_ENABLE_PLUGIN_CATALOG=1`, the app hides **Browse** and refuses catalog installs and
+> updates, including **Update now** and **Automatic updates**. Install and update plugins
+> by hand as described in [Build and install](#build-and-install). The steps below publish
+> to the upstream project's public catalog; follow them only when the author asks for that.
+
 Follow the [full discovery and packaging guide](../../docs/plugin-authoring.md#get-your-plugin-discovered)
 for exact name, path and archive limits. Before publishing:
 
@@ -109,6 +115,8 @@ icon into that metadata.
 
 ## Guardrails
 
+### Decisions, data and secrets
+
 - Ask the human for product behavior, prompts, defaults, algorithms, source policy,
   interface and deletion decisions. The platform supplies mechanisms, not product authority.
 - Plugins are trusted local code, not a sandbox. Keep persistent state in backend
@@ -116,6 +124,14 @@ icon into that metadata.
   or host credentials. Use public `ctx.learning` and view context for reads, and
   documented host mechanisms for learner-authorized actions. Keep secrets and learner
   data out of releases and shared fixtures. Never inject unsanitized model HTML.
+- Make network transfers and model costs clear to the learner. Inference needs an
+  explicit available model and truthful user/background purpose. No silent provider/key
+  fallback. Managed conversations and result workers have distinct lifecycle/request-ID
+  semantics; observation/navigation does not cancel execution.
+  Disable/restart interrupts unfinished work; recovery never replays arbitrary tools.
+
+### Package layout and lifecycle
+
 - Community runtime layout is `<learning data>/plugins/<id>/dist/manifest.json` plus bundles/assets.
   Optional source/build configuration lives beside `dist/`; persistent `data/` is a sibling.
   Build directly into `dist/`, not `dist/<id>/`. Bundle JavaScript; no host-side npm install.
@@ -135,6 +151,9 @@ icon into that metadata.
 - Backend activation is per server; frontend activation per window; view/editor mounts
   have shorter lifetimes. Scope widgets to mount signals, clean up React roots/events/
   subscriptions, fence late awaits/publications and avoid top-level side effects.
+
+### Host UI and views
+
 - Host view shells own top bar/title/gear. Register actions before explicit placements;
   registration creates no automatic chrome. Top bars require explicit sessions/own-view
   targets. Optional action `shortcut` metadata explicitly scopes app-wide/session/own-view
@@ -151,6 +170,12 @@ icon into that metadata.
   Use it instead of a second history parser/shuffle or private DOM inspection. Reads
   never flush dictation, reveal, save, process or submit. Respect reveal/availability
   flags for learner-facing output; inspectable history is not sanitized visible prose.
+- Surfaces capture one page boundary or exact opaque target; never persist/reconstruct
+  targets or retarget after awaits. They cover body only, expire on navigation and stay
+  below Settings/dialogs. Use public content mounts and respect generation cleanup.
+
+### Questions, problems and submissions
+
 - Teaching questions use saved schemas/exact occurrence and validate → optional grade →
   save → continue. Grading returns finite JSON observations; the plugin owns display.
   Practice problems use validate → optional process → save → continue; only the model's
@@ -161,16 +186,11 @@ icon into that metadata.
   captured material through acknowledged `onAccepted`, never model retry, dismissal or
   guessed acceptance after a lost response. Attach explicit native images, not paths/URLs
   or base64 inside answer JSON. Host thinking/images remain separate renderer channels.
-- Surfaces capture one page boundary or exact opaque target; never persist/reconstruct
-  targets or retarget after awaits. They cover body only, expire on navigation and stay
-  below Settings/dialogs. Use public content mounts and respect generation cleanup.
+
+### Documents and notifications
+
 - `ctx.documents.toMarkdown` accepts a browser File (PDF/strict UTF-8), not paths or
   JSON-bridge uploads. It is bounded/cooperatively canceled, not OCR/storage/inference.
-- Make network transfers and model costs clear to the learner. Inference needs an
-  explicit available model and truthful user/background purpose. No silent provider/key
-  fallback. Managed conversations and result workers have distinct lifecycle/request-ID
-  semantics; observation/navigation does not cancel execution.
-  Disable/restart interrupts unfinished work; recovery never replays arbitrary tools.
 - Notifications are live hints, not durable logs: use `onResync` plus current snapshots,
   and release observers rather than polling hidden views.
 

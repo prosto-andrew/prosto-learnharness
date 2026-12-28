@@ -193,6 +193,39 @@ class SkillFolderTest(unittest.TestCase):
             self.assertEqual(snapshot(data), before_data)
             self.assertEqual(list(elsewhere.iterdir()), [])
 
+    def test_plugin_skill_frontmatter_and_closed_catalog_note(self):
+        folder = REPO / "skills" / "learnharness-plugins"
+        text = (folder / "SKILL.md").read_text(encoding="utf-8")
+        fields = dict(line.split(": ", 1) for line in text.split("---", 2)[1].strip().splitlines())
+        self.assertEqual(fields["name"], folder.name)
+        self.assertIn("Use when", fields["description"])
+        self.assertLessEqual(len(fields["description"]), 1024)
+        release = text.split("## Release and get discovered", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("LH_ENABLE_PLUGIN_CATALOG=1", release)
+        catalog = (REPO / "src/server/community-plugin-catalog.ts").read_text(encoding="utf-8")
+        self.assertIn('process.env.LH_ENABLE_PLUGIN_CATALOG === "1"', catalog)
+
+    def test_local_links_and_anchors_resolve(self):
+        def prose(page):
+            fenced = r"^[ \t]*(`{3,}|~{3,}).*?^[ \t]*\1[ \t]*$"
+            return re.sub(fenced, "", page.read_text(encoding="utf-8"), flags=re.M | re.S)
+        def anchors(page):
+            headings = re.findall(r"^#{1,6} +(.+?) *$", prose(page), re.M)
+            return {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in headings}
+        checked = 0
+        for page in sorted((REPO / "skills").rglob("*.md")):
+            for link in re.findall(r"\]\(\s*<?([^\s)>]+)", prose(page)):
+                if re.match(r"(https?|mailto):", link, re.I):
+                    continue
+                checked += 1
+                path, _, anchor = link.partition("#")
+                target = page.parent / path if path else page
+                with self.subTest(file=page.relative_to(REPO).as_posix(), link=link):
+                    self.assertTrue(target.exists(), "missing target")
+                    if anchor and target.suffix == ".md":
+                        self.assertIn(anchor, anchors(target), "missing heading")
+        self.assertGreater(checked, 0, "no local links found")
+
 
 if __name__ == "__main__":
     unittest.main()
