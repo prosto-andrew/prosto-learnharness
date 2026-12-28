@@ -25,16 +25,36 @@ async function assertEmptyWorkspace(dataDirectory: string, questionId: string) {
   assert.deepEqual(await readdir(path.join(dataDirectory, "test-runs", questionId)), []);
 }
 
-function assertDead(pid: number) {
-  if (process.platform === "win32") return;
+function isDead(pid: number): boolean {
+  if (process.platform === "win32") return true;
   try { process.kill(pid, 0); }
-  catch (error) { assert.equal((error as NodeJS.ErrnoException).code, "ESRCH"); return; }
+  catch (error) { assert.equal((error as NodeJS.ErrnoException).code, "ESRCH"); return true; }
   // Linux may retain a killed process as a zombie until its init reaps it.
   if (process.platform === "linux") {
     const observation = spawnSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" });
-    if (observation.stdout.trim().startsWith("Z")) return;
+    if (observation.stdout.trim().startsWith("Z")) return true;
   }
-  assert.fail(`Process ${pid} is still running`);
+  return false;
+}
+
+/** For the driver only: the runner waits for its exit before settling. */
+function assertDead(pid: number) {
+  if (!isDead(pid)) assert.fail(`Process ${pid} is still running`);
+}
+
+/** For killed descendants: nobody waits for their exit, so they may still be
+ *  exiting, or be reaped between the two observations in isDead. */
+async function assertDies(pid: number) {
+  const deadline = Date.now() + 2000;
+  while (!isDead(pid)) {
+    if (Date.now() >= deadline) assert.fail(`Process ${pid} is still running`);
+    await delay(20);
+  }
+}
+
+async function assertTreeDies([driver, ...descendants]: number[]) {
+  assertDead(driver!);
+  for (const pid of descendants) await assertDies(pid);
 }
 
 async function waitForFile(file: string): Promise<string> {
@@ -83,8 +103,7 @@ escaped.once('spawn', () => process.exit(0));
 async function cleanupEscaped(pid: number) {
   try { process.kill(-pid, "SIGKILL"); } catch { /* Already gone. */ }
   try { process.kill(pid, "SIGKILL"); } catch { /* Already gone. */ }
-  await delay(20);
-  assertDead(pid);
+  await assertDies(pid);
 }
 
 async function within<T>(promise: Promise<T>, milliseconds: number): Promise<T> {
@@ -323,7 +342,7 @@ test("kills inherited-pipe descendants when their driver exits", { skip: process
   const f = await fixture(t);
   const result = await runTests({ ...f, tests: nodeTests(descendantSource, ["", "exit"]) });
   assert.equal(result.status, "passed");
-  for (const pid of JSON.parse(result.stdout)) assertDead(pid);
+  await assertTreeDies(JSON.parse(result.stdout));
   await assertEmptyWorkspace(f.dataDirectory, f.questionId);
 });
 
@@ -337,7 +356,7 @@ test("abort rejects only after driver/descendant and workspace cleanup; sibling 
   const pids: number[] = JSON.parse(await waitForFile(marker));
   controller.abort();
   await rejected;
-  for (const pid of pids) assertDead(pid);
+  await assertTreeDies(pids);
   assert.equal(await readFile(marker, "utf8"), JSON.stringify(pids));
   await assertEmptyWorkspace(f.dataDirectory, f.questionId);
 });
@@ -370,7 +389,7 @@ test("fixed 30 second timeout settles with ordinary and escaped inherited-pipe d
       assert.ok(Date.now() - started >= 29_900);
       assert.equal(result.status, "error");
       assert.match(result.message!, /30 second timeout/);
-      for (const pid of JSON.parse(result.stdout)) assertDead(pid);
+      await assertTreeDies(JSON.parse(result.stdout));
       assert.equal(await readFile(marker, "utf8"), result.stdout);
       await assertEmptyWorkspace(f.dataDirectory, f.questionId);
     }),
