@@ -67,8 +67,9 @@ The included no-build examples can be copied directly; they do not need npm setu
 > updates, including **Update now** and **Automatic updates**. Install and update plugins
 > by hand: [Build and install](#build-and-install) covers your own project,
 > [Install a prebuilt package](../../docs/plugin-authoring.md#install-a-prebuilt-package)
-> covers a released ZIP. The steps below publish to the upstream project's public catalog;
-> follow them only when the author asks for that.
+> covers a released ZIP. Use only a ZIP from a source the user named and trusts. The steps
+> below publish to the upstream project's public catalog; follow them only when the author
+> asks for that.
 
 Follow the [full discovery and packaging guide](../../docs/plugin-authoring.md#get-your-plugin-discovered)
 for exact name, path and archive limits. Before publishing:

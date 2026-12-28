@@ -47,7 +47,7 @@ Each `chats/*.json` file is an object with:
 | `kind` | `teach` or `practice`; absent means `teach` |
 | `version` | Format stamp (`1` or `2`); absent means v1 |
 | `messages` | Complete stored chronological history, including custom app markers |
-| `sideChats` | Optional clarification threads for teaching/practice segments (including associated checks); each has a canonical anchor to teacher prose |
+| `sideChats` | Optional clarification threads for teaching/practice segments (including associated checks); each has a canonical anchor to teacher prose; a message's `quotes` are passages the learner attached, usually the teacher's words |
 | `imageSnapshots` | Optional session-owned image store keyed by SHA-256 identity, with entries `{mimeType, data, width, height}`; readers omit `data` even when MIME metadata is missing or invalid |
 | `tree` | Optional session plan: nodes, prerequisite edges, revision number |
 | `turns`, `extractions` | Parallel usage/cost-observation logs, not learner answers |

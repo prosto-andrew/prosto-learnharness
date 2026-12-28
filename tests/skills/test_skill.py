@@ -143,9 +143,10 @@ class SkillFolderTest(unittest.TestCase):
         for name in stores | {"auth.json"}:
             self.assertIn(name, skill)
             self.assertIn(name, reference)
-        for phrase in ("send_to_user", "grep_sessions", "query_sessions", "temporary file outside the data folder"):
+        for phrase in ("send_to_user", "grep_sessions", "query_sessions", "temporary file outside the data folder",
+                       "[Console]::OutputEncoding = [Text.Encoding]::UTF8"):
             self.assertIn(phrase, skill)
-        for phrase in ("send_to_user", "core-plugin-data/session-notes/", "`images`", "**Add to Notes**"):
+        for phrase in ("send_to_user", "core-plugin-data/session-notes/", "`images`", "**Add to Notes**", "`quotes`"):
             self.assertIn(phrase, reference)
 
     def test_copied_skill_runs_outside_repository_and_creates_no_cache_or_data(self):
@@ -203,6 +204,8 @@ class SkillFolderTest(unittest.TestCase):
         release = text.split("## Release and get discovered", 1)[1].split("\n## ", 1)[0]
         self.assertIn("LH_ENABLE_PLUGIN_CATALOG=1", release)
         self.assertIn("docs/plugin-authoring.md#install-a-prebuilt-package", release)
+        # The note is a wrapped blockquote: its line breaks and `>` markers are not part of the text.
+        self.assertIn("source the user named and trusts", " ".join(re.sub(r"^>", "", release, flags=re.M).split()))
         catalog = (REPO / "src/server/community-plugin-catalog.ts").read_text(encoding="utf-8")
         self.assertIn('process.env.LH_ENABLE_PLUGIN_CATALOG === "1"', catalog)
 

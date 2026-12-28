@@ -119,6 +119,9 @@ parts, and delete it afterwards:
 python3 -B scripts/sessions.py read chat_EXAMPLE > "/path/to/temp/chat_EXAMPLE.md"
 ```
 
+In Windows PowerShell 5.1, set `[Console]::OutputEncoding = [Text.Encoding]::UTF8` in the
+same command first; otherwise non-English text is saved garbled.
+
 The default includes teacher/learner prose, questions and options, learner answers,
 confidence and both learner-thinking channels, practice submissions, stored answer
 keys and solutions, textual research/PDF briefs, and compact plan/context material.
