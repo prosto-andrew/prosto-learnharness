@@ -133,15 +133,13 @@ they are teacher-authored, not evidence of the learner's response. Do not confus
 them with what the learner knew or had been shown.
 
 Agent reasoning and operational noise are omitted by default and identified as
-omissions.
-Operational noise includes the teacher's own lookups in saved sessions (`grep_sessions`,
-`query_sessions`); use `--include-operations` when the question is why the teacher
-decided something.
-The two switches opt into them. Images and interactive/visual artifacts
-are represented as descriptions/references, not executed or expanded into binary,
-HTML, or SVG payloads. Readable artifact text stays in the record.
-Direct source JSON inspection bypasses that redaction: do not copy embedded
-image/snapshot bytes into analysis output.
+omissions. Operational noise includes the teacher's own lookups in saved sessions
+(`grep_sessions`, `query_sessions`); use `--include-operations` when the question
+is why the teacher decided something. The two switches opt into them. Images and
+interactive/visual artifacts are represented as descriptions/references, not
+executed or expanded into binary, HTML, or SVG payloads. Readable artifact text
+stays in the record. Direct source JSON inspection bypasses that redaction: do not
+copy embedded image/snapshot bytes into analysis output.
 
 ### Knowledge graph
 

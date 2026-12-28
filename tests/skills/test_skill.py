@@ -145,7 +145,7 @@ class SkillFolderTest(unittest.TestCase):
             self.assertIn(name, reference)
         for phrase in ("send_to_user", "grep_sessions", "query_sessions", "temporary file outside the data folder"):
             self.assertIn(phrase, skill)
-        for phrase in ("send_to_user", "core-plugin-data/session-notes/", "`images`"):
+        for phrase in ("send_to_user", "core-plugin-data/session-notes/", "`images`", "**Add to Notes**"):
             self.assertIn(phrase, reference)
 
     def test_copied_skill_runs_outside_repository_and_creates_no_cache_or_data(self):

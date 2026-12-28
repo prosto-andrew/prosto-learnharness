@@ -25,16 +25,16 @@ core-plugin-data/session-notes/<session-id>.md  Learner's own notes, if the Sess
 ```
 
 `settings.json`, downloaded models, caches, and provider debug logs are not needed
-to interpret learning history.
-`auth.json` and the sign-in stores (`chatgpt-credentials.json`,
-`github-copilot-credentials.json`, `xai-credentials.json`) are normally one directory
-above data; do not read them.
-Imported-note paths, research URLs, and artifact references are not
-automatically followed by the readers.
+to interpret learning history. `auth.json` and the sign-in stores
+(`chatgpt-credentials.json`, `github-copilot-credentials.json`,
+`xai-credentials.json`) are normally one directory above data; do not read them.
+Imported-note paths, research URLs, and artifact references are not automatically
+followed by the readers.
 
-Session notes are plain Markdown written by the learner, not by the teacher. Read the
-note for a session you are already using, when it helps with the user's request. The
-bundled readers do not open notes. Leave other plugin data alone.
+Session notes are plain Markdown kept by the learner. They can include teacher text
+copied in with **Add to Notes**, so do not treat everything in them as the learner's
+own words. Read the note for a session you are already using, when it helps with the
+user's request. The bundled readers do not open notes. Leave other plugin data alone.
 
 ## A session record
 
