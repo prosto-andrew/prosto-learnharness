@@ -167,6 +167,13 @@ class SessionsTest(unittest.TestCase):
                 self.assertNotIn("content", default["record"]["messages"][0])
                 full = sessions.selected_record(record([message]), include_operations=True)
                 self.assertEqual(full["record"]["messages"][0]["content"], message["content"])
+                echoed = result(tool, ack, content=message["content"])
+                kept = sessions.selected_record(record([echoed]))["record"]["messages"][0]
+                self.assertNotIn("content", kept)
+                self.assertNotIn("details", kept)
+                unexpected = result(tool, {"ok": False}, content=message["content"])
+                kept = sessions.selected_record(record([unexpected]))["record"]["messages"][0]
+                self.assertEqual(kept.get("content"), message["content"])
                 message["content"] = [{"type": "text", "text": "Historical teaching/assessment, not an acknowledgment"}]
                 self.assertIn("Historical teaching/assessment", self.render(record([message])))
         dispatched = result("research", "Dispatched (job example).", content=[{"type": "text", "text": "Full historical research brief"}])
@@ -187,6 +194,13 @@ class SessionsTest(unittest.TestCase):
                        "FAILED PROSE", "DELIVERY ERROR", "UNCONFIRMED PROSE"):
             self.assertIn(phrase, text)
         self.assertEqual(text.count("### Teacher message (send_to_user)"), 3)
+        # Literal texts: reading them from DELIVERY_STATUS would hide a swap.
+        for phrase in (
+            "Status: Delivered to the learner.\nDELIVERED &lt;b&gt;PROSE&lt;/b&gt;",
+            "Status: NOT delivered (failed call); not evidence of what the learner saw.\nFAILED PROSE",
+            "Status: Delivery not confirmed (no persisted result).\nUNCONFIRMED PROSE",
+        ):
+            self.assertIn(phrase, text)
         for status in sessions.DELIVERY_STATUS.values():
             self.assertEqual(text.count(status), 1, status)
         self.assertNotIn("Unsupported/unrendered", text)
@@ -194,6 +208,13 @@ class SessionsTest(unittest.TestCase):
         self.assertIn(ack, self.render(source, include_operations=True))
         malformed = record([assistant(call("send_to_user", {"text": "RAW ARGUMENT"}))])
         self.assertIn("RAW ARGUMENT", self.render(malformed))
+        for message, shown in (("", ""), ("  ", "  "), (7, "7"), (None, "null")):
+            with self.subTest(message=message):
+                text = self.render(record([assistant(call("send_to_user", {"message": message, "extra": "KEPT FIELD"}))]))
+                self.assertIn("### Teacher tool call: send_to_user", text)
+                self.assertNotIn("### Teacher message", text)
+                self.assertIn(f"**message**: {shown}\n", text)
+                self.assertIn("KEPT FIELD", text)
 
     def test_session_memory_lookups_are_operations(self):
         for tool in ("grep_sessions", "query_sessions"):

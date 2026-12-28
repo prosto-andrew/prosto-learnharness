@@ -80,7 +80,7 @@ class SkillFolderTest(unittest.TestCase):
         def names(text, pattern):
             match = re.search(pattern, text, re.S)
             self.assertIsNotNone(match, pattern)
-            return set(re.findall(r'"([a-z_-]+)"', match.group(1)))
+            return set(re.findall(r'"([a-z0-9_-]+)"', match.group(1)))
         scripts_dir = SKILL / "scripts"
         sys.path.insert(0, str(scripts_dir))
         try:
@@ -102,8 +102,31 @@ class SkillFolderTest(unittest.TestCase):
         self.assertIsNotNone(catalog)
         block = catalog.group(1)
         self.assertEqual(set(re.findall(r"\b([A-Z_]{4,}|sendToUserTool)\b", block)), set(known))
-        tools = set(re.findall(r'"([a-z_-]+)"', block)).union(*known.values())
+        spreadable = "|".join(set(known) - {"sendToUserTool"})
+        entry_shape = rf'"[a-z0-9_-]+"|(?:\.\.\.)?(?:{spreadable})|sendToUserTool\.name'
+        for entry in filter(None, (part.strip() for part in block.split(","))):
+            self.assertTrue(re.fullmatch(entry_shape, entry), f"unrecognized catalog entry: {entry}")
+        tools = set(re.findall(r'"([a-z0-9_-]+)"', block)).union(*known.values())
         tools |= names(source("agent/tools/show-image.ts"), r"name: (.*?),")
+        # Tools can be registered without joining the catalog (show_image is), so
+        # every declared name counts too.
+        declaring = ["agent/tools.ts", "agent/teacher-agent.ts",
+                     *(f"agent/tools/{path.name}" for path in sorted((REPO / "src" / "agent" / "tools").glob("*.ts")))]
+        texts = [source(relative) for relative in declaring]
+        constants = dict(re.findall(r'\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*"([a-z0-9_-]+)"',
+                                    "\n".join([pending, native, *texts])))
+        declared = set()
+        for value in re.findall(r"^\s*name:\s*([^\s,]+),\s*$", "\n".join(texts), re.M):
+            if value.startswith('"'):
+                declared.add(value.strip('"'))
+            else:
+                self.assertIn(value, constants, f"unresolved tool name: {value}")
+                declared.add(constants[value])
+        self.assertTrue(declared, "no tool declarations found")
+        # Service tools of helpers and subagents; they never appear in a conversation.
+        service_tools = {"find_candidates", "pdf_extract", "pdf_info", "pdf_search", "web_fetch_pdf"}
+        self.assertEqual(service_tools - declared, set(), "stale service tool exception")
+        tools |= declared - service_tools
         self.assertEqual(tools - sessions.LEARNING_TOOLS - sessions.OPERATION_TOOLS, set())
         self.assertEqual(known["QUESTION_TOOLS"], sessions.QUESTION_TOOLS)
         self.assertEqual(names(native, r"customType:\s*\n(.*?);"), sessions.MARKERS)
