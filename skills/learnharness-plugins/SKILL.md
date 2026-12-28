@@ -65,8 +65,10 @@ The included no-build examples can be copied directly; they do not need npm setu
 > **This hardened build keeps the Community catalog closed.** Unless it runs with
 > `LH_ENABLE_PLUGIN_CATALOG=1`, the app hides **Browse** and refuses catalog installs and
 > updates, including **Update now** and **Automatic updates**. Install and update plugins
-> by hand as described in [Build and install](#build-and-install). The steps below publish
-> to the upstream project's public catalog; follow them only when the author asks for that.
+> by hand: [Build and install](#build-and-install) covers your own project,
+> [Install a prebuilt package](../../docs/plugin-authoring.md#install-a-prebuilt-package)
+> covers a released ZIP. The steps below publish to the upstream project's public catalog;
+> follow them only when the author asks for that.
 
 Follow the [full discovery and packaging guide](../../docs/plugin-authoring.md#get-your-plugin-discovered)
 for exact name, path and archive limits. Before publishing:

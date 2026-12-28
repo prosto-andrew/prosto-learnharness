@@ -202,6 +202,7 @@ class SkillFolderTest(unittest.TestCase):
         self.assertLessEqual(len(fields["description"]), 1024)
         release = text.split("## Release and get discovered", 1)[1].split("\n## ", 1)[0]
         self.assertIn("LH_ENABLE_PLUGIN_CATALOG=1", release)
+        self.assertIn("docs/plugin-authoring.md#install-a-prebuilt-package", release)
         catalog = (REPO / "src/server/community-plugin-catalog.ts").read_text(encoding="utf-8")
         self.assertIn('process.env.LH_ENABLE_PLUGIN_CATALOG === "1"', catalog)
 
