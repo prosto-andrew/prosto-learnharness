@@ -21,7 +21,7 @@ graph/coverage.jsonl       Extraction fingerprints, NOT learner assessment
 graph/positions.json      Canvas layout, not semantic relationships
 graph/render-settings.json  Presentation preferences, not learning evidence
 jobs/<job-id>.json        Background work records; delivered artifacts also appear in sessions
-core-plugin-data/session-notes/<session-id>.md  Learner's own notes, if the Session Notes plugin was used
+core-plugin-data/session-notes/<session-id>.md  Learner's notes, if the Session Notes plugin was used
 ```
 
 `settings.json`, downloaded models, caches, and provider debug logs are not needed
