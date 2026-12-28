@@ -21,12 +21,20 @@ graph/coverage.jsonl       Extraction fingerprints, NOT learner assessment
 graph/positions.json      Canvas layout, not semantic relationships
 graph/render-settings.json  Presentation preferences, not learning evidence
 jobs/<job-id>.json        Background work records; delivered artifacts also appear in sessions
+core-plugin-data/session-notes/<session-id>.md  Learner's own notes, if the Session Notes plugin was used
 ```
 
 `settings.json`, downloaded models, caches, and provider debug logs are not needed
-to interpret learning history. `auth.json` is normally one directory above data;
-do not read it. Imported-note paths, research URLs, and artifact references are not
+to interpret learning history.
+`auth.json` and the sign-in stores (`chatgpt-credentials.json`,
+`github-copilot-credentials.json`, `xai-credentials.json`) are normally one directory
+above data; do not read them.
+Imported-note paths, research URLs, and artifact references are not
 automatically followed by the readers.
+
+Session notes are plain Markdown written by the learner, not by the teacher. Read the
+note for a session you are already using, when it helps with the user's request. The
+bundled readers do not open notes. Leave other plugin data alone.
 
 ## A session record
 
@@ -62,6 +70,12 @@ Native roles are:
   `content` is often only a compact model-facing summary; `details` can be richer.
 - `custom`: an application event identified by `customType`. Some contain
   irreplaceable learner work or teaching artifacts, so do not discard this role.
+
+Teacher prose has two carriers. Most models write it in `text` blocks. Claude models
+usually send it through a `send_to_user` tool call, with the prose in
+`arguments.message`. Collect both, in message order: the model can change during a
+session. A `send_to_user` call with an `isError: true` result was not delivered; without
+a result, delivery is not confirmed.
 
 An assistant tool call has roughly this shape:
 
@@ -118,6 +132,7 @@ Important answer-detail fields:
 | `thinking` | Learner reasoning about the question |
 | `note` | Legacy name for that same channel; use `thinking ?? note` |
 | `readingThinking` | Separate learner thinking while reading the teaching |
+| `images` | Learner's pictures by channel: `answer`, `thinking`, `readingThinking`; readers omit the encoded bytes |
 | `confidence` | Self-reported 0–100 probability that the selected quiz answer is correct |
 | `correct`, `correctIndices` | Mechanical quiz grading in displayed-option order |
 | `committed`, `explanation` | Teacher's committed answer / quiz explanation, not learner speech |

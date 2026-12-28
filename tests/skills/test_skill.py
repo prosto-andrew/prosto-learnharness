@@ -134,6 +134,20 @@ class SkillFolderTest(unittest.TestCase):
                                "probe_done": "core/contracts/probe.ts", "send_to_user": "agent/tools/send-to-user.ts"}.items():
             self.assertTrue(any(ack in source(relative) for ack in sessions.ACK_TEXT[tool]), tool)
 
+    def test_guidance_names_credentials_prose_carriers_and_notes(self):
+        skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        reference = (SKILL / "references" / "data-format.md").read_text(encoding="utf-8")
+        guard = (REPO / "src/agent/tools/fs-shared.ts").read_text(encoding="utf-8")
+        stores = set(re.findall(r'"([a-z-]+-credentials\.json)"', guard))
+        self.assertEqual(len(stores), 3)
+        for name in stores | {"auth.json"}:
+            self.assertIn(name, skill)
+            self.assertIn(name, reference)
+        for phrase in ("send_to_user", "grep_sessions", "query_sessions", "temporary file outside the data folder"):
+            self.assertIn(phrase, skill)
+        for phrase in ("send_to_user", "core-plugin-data/session-notes/", "`images`"):
+            self.assertIn(phrase, reference)
+
     def test_copied_skill_runs_outside_repository_and_creates_no_cache_or_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
