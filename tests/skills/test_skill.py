@@ -100,7 +100,7 @@ class SkillFolderTest(unittest.TestCase):
         catalog = re.search(r"CONVERSATION_TOOL_NAMES = Object\.freeze\(\[(.*?)\] as const\)",
                             source("agent/teacher-agent.ts"), re.S)
         self.assertIsNotNone(catalog)
-        block = catalog.group(1)
+        block = re.sub(r"//[^\n]*|/\*.*?\*/", "", catalog.group(1), flags=re.S)
         self.assertEqual(set(re.findall(r"\b([A-Z_]{4,}|sendToUserTool)\b", block)), set(known))
         spreadable = "|".join(set(known) - {"sendToUserTool"})
         entry_shape = rf'"[a-z0-9_-]+"|(?:\.\.\.)?(?:{spreadable})|sendToUserTool\.name'
@@ -109,14 +109,14 @@ class SkillFolderTest(unittest.TestCase):
         tools = set(re.findall(r'"([a-z0-9_-]+)"', block)).union(*known.values())
         tools |= names(source("agent/tools/show-image.ts"), r"name: (.*?),")
         # Tools can be registered without joining the catalog (show_image is), so
-        # every declared name counts too.
+        # every declared name counts too: a `name:` directly followed by `label:`.
         declaring = ["agent/tools.ts", "agent/teacher-agent.ts",
                      *(f"agent/tools/{path.name}" for path in sorted((REPO / "src" / "agent" / "tools").glob("*.ts")))]
         texts = [source(relative) for relative in declaring]
         constants = dict(re.findall(r'\bconst\s+([A-Z][A-Z0-9_]*)\s*=\s*"([a-z0-9_-]+)"',
                                     "\n".join([pending, native, *texts])))
         declared = set()
-        for value in re.findall(r"^\s*name:\s*([^\s,]+),\s*$", "\n".join(texts), re.M):
+        for value in re.findall(r"\bname:\s*([^\s,{}]+),\s*label:", "\n".join(texts)):
             if value.startswith('"'):
                 declared.add(value.strip('"'))
             else:
@@ -127,19 +127,24 @@ class SkillFolderTest(unittest.TestCase):
         service_tools = {"find_candidates", "pdf_extract", "pdf_info", "pdf_search", "web_fetch_pdf"}
         self.assertEqual(service_tools - declared, set(), "stale service tool exception")
         tools |= declared - service_tools
-        self.assertEqual(tools - sessions.LEARNING_TOOLS - sessions.OPERATION_TOOLS, set())
+        self.assertEqual(tools - sessions.LEARNING_TOOLS - sessions.OPERATION_TOOLS, set(),
+                         "add the tool to LEARNING_TOOLS or OPERATION_TOOLS in sessions.py, "
+                         "or to service_tools in this test")
         self.assertEqual(known["QUESTION_TOOLS"], sessions.QUESTION_TOOLS)
         self.assertEqual(names(native, r"customType:\s*\n(.*?);"), sessions.MARKERS)
         for tool, relative in {"problem": "agent/tool-execute.ts", "conclude": "core/contracts/chat.ts",
                                "probe_done": "core/contracts/probe.ts", "send_to_user": "agent/tools/send-to-user.ts"}.items():
-            self.assertTrue(any(ack in source(relative) for ack in sessions.ACK_TEXT[tool]), tool)
+            self.assertTrue(any(ack in source(relative) for ack in sessions.ACK_TEXT[tool]),
+                            f"the acknowledgment text in ACK_TEXT[{tool!r}] no longer matches src/{relative}")
 
     def test_guidance_names_credentials_prose_carriers_and_notes(self):
         skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         reference = (SKILL / "references" / "data-format.md").read_text(encoding="utf-8")
         guard = (REPO / "src/agent/tools/fs-shared.ts").read_text(encoding="utf-8")
         stores = set(re.findall(r'"([a-z-]+-credentials\.json)"', guard))
-        self.assertEqual(len(stores), 3)
+        self.assertEqual(len(stores), 3,
+                         f"sign-in stores in src/agent/tools/fs-shared.ts: {sorted(stores)}; update both skill files "
+                         "(SKILL.md and references/data-format.md)")
         for name in stores | {"auth.json"}:
             self.assertIn(name, skill)
             self.assertIn(name, reference)
