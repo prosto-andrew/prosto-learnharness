@@ -74,6 +74,43 @@ class SkillFolderTest(unittest.TestCase):
         self.assertEqual(data_mod.SUPPORTED_GRAPH_VERSION, int(graph_match.group(1)))
         self.assertEqual(graph_mod.SUPPORTED_GRAPH_VERSION, int(graph_match.group(1)))
 
+    def test_reader_vocabulary_matches_app(self):
+        def source(relative):
+            return (REPO / "src" / relative).read_text(encoding="utf-8")
+        def names(text, pattern):
+            match = re.search(pattern, text, re.S)
+            self.assertIsNotNone(match, pattern)
+            return set(re.findall(r'"([a-z_-]+)"', match.group(1)))
+        scripts_dir = SKILL / "scripts"
+        sys.path.insert(0, str(scripts_dir))
+        try:
+            spec = importlib.util.spec_from_file_location("lh_drift_sessions", scripts_dir / "sessions.py")
+            sessions = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(sessions)
+        finally:
+            sys.path.remove(str(scripts_dir))
+        pending, native = source("core/pending.ts"), source("core/native-messages.ts")
+        known = {
+            "QUESTION_TOOLS": names(pending, r"QUESTION_TOOLS = \[(.*?)\]"),
+            "TOGGLEABLE_TOOLS": names(pending, r"TOGGLEABLE_TOOLS = \[(.*?)\]"),
+            "QUERY_SESSIONS_TOOL": names(pending, r"QUERY_SESSIONS_TOOL = (.*?);"),
+            "GREP_SESSIONS_TOOL": names(source("agent/tools/grep-sessions.ts"), r"GREP_SESSIONS_TOOL = (.*?);"),
+            "sendToUserTool": names(native, r"SEND_TO_USER_TOOL = (.*?);"),
+        }
+        catalog = re.search(r"CONVERSATION_TOOL_NAMES = Object\.freeze\(\[(.*?)\] as const\)",
+                            source("agent/teacher-agent.ts"), re.S)
+        self.assertIsNotNone(catalog)
+        block = catalog.group(1)
+        self.assertEqual(set(re.findall(r"\b([A-Z_]{4,}|sendToUserTool)\b", block)), set(known))
+        tools = set(re.findall(r'"([a-z_-]+)"', block)).union(*known.values())
+        tools |= names(source("agent/tools/show-image.ts"), r"name: (.*?),")
+        self.assertEqual(tools - sessions.LEARNING_TOOLS - sessions.OPERATION_TOOLS, set())
+        self.assertEqual(known["QUESTION_TOOLS"], sessions.QUESTION_TOOLS)
+        self.assertEqual(names(native, r"customType:\s*\n(.*?);"), sessions.MARKERS)
+        for tool, relative in {"problem": "agent/tool-execute.ts", "conclude": "core/contracts/chat.ts",
+                               "probe_done": "core/contracts/probe.ts", "send_to_user": "agent/tools/send-to-user.ts"}.items():
+            self.assertTrue(any(ack in source(relative) for ack in sessions.ACK_TEXT[tool]), tool)
+
     def test_copied_skill_runs_outside_repository_and_creates_no_cache_or_data(self):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)

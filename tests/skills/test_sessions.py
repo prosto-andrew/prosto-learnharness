@@ -159,7 +159,8 @@ class SessionsTest(unittest.TestCase):
         self.assertIn("unparsed; full snapshot unavailable", self.render(record([non_json])))
 
     def test_only_exact_learning_acknowledgments_are_noise(self):
-        for tool, ack in sessions.ACK_TEXT.items():
+        self.assertEqual(len(sessions.ACK_TEXT["probe_done"]), 2)
+        for tool, ack in ((tool, ack) for tool, acks in sessions.ACK_TEXT.items() for ack in acks):
             with self.subTest(tool=tool):
                 message = result(tool, content=[{"type": "text", "text": ack}])
                 default = sessions.selected_record(record([message]))
@@ -170,6 +171,43 @@ class SessionsTest(unittest.TestCase):
                 self.assertIn("Historical teaching/assessment", self.render(record([message])))
         dispatched = result("research", "Dispatched (job example).", content=[{"type": "text", "text": "Full historical research brief"}])
         self.assertIn("Full historical research brief", self.render(record([dispatched])))
+
+    def test_send_to_user_is_teacher_prose_with_delivery_state(self):
+        ack = "Message received for display."
+        source = record([
+            assistant({"type": "text", "text": "PLAIN TEACHER TEXT"}, message_id="t0"),
+            assistant(call("send_to_user", {"message": "DELIVERED <b>PROSE</b>", "extra": "KEPT FIELD"}, "c1"), message_id="t1"),
+            result("send_to_user", ack, call_id="c1", content=[{"type": "text", "text": ack}]),
+            assistant(call("send_to_user", {"message": "FAILED PROSE"}, "c2"), message_id="t2"),
+            result("send_to_user", call_id="c2", content=[{"type": "text", "text": "DELIVERY ERROR"}], isError=True),
+            assistant(call("send_to_user", {"message": "UNCONFIRMED PROSE"}, "c3"), message_id="t3"),
+        ])
+        text = self.render(source)
+        for phrase in ("PLAIN TEACHER TEXT", "DELIVERED &lt;b&gt;PROSE&lt;/b&gt;", "KEPT FIELD",
+                       "FAILED PROSE", "DELIVERY ERROR", "UNCONFIRMED PROSE"):
+            self.assertIn(phrase, text)
+        self.assertEqual(text.count("### Teacher message (send_to_user)"), 3)
+        for status in sessions.DELIVERY_STATUS.values():
+            self.assertEqual(text.count(status), 1, status)
+        self.assertNotIn("Unsupported/unrendered", text)
+        self.assertNotIn(ack, text)
+        self.assertIn(ack, self.render(source, include_operations=True))
+        malformed = record([assistant(call("send_to_user", {"text": "RAW ARGUMENT"}))])
+        self.assertIn("RAW ARGUMENT", self.render(malformed))
+
+    def test_session_memory_lookups_are_operations(self):
+        for tool in ("grep_sessions", "query_sessions"):
+            with self.subTest(tool=tool):
+                found = [{"type": "text", "text": "OTHER SESSION TEXT"}]
+                source = record([assistant(call(tool, {"pattern": "LOOKUP ARGUMENT"})),
+                                 result(tool, {"rows": ["OTHER SESSION ROW"]}, content=found)])
+                default, full = self.render(source), self.render(source, include_operations=True)
+                self.assertIn(tool, default)
+                for phrase in ("LOOKUP ARGUMENT", "OTHER SESSION TEXT", "OTHER SESSION ROW"):
+                    self.assertNotIn(phrase, default)
+                    self.assertIn(phrase, full)
+                failed = record([result(tool, content=found, isError=True)])
+                self.assertIn("OTHER SESSION TEXT", self.render(failed))
 
     def test_all_answer_modes_and_zero_false_empty_values(self):
         payloads = [
@@ -406,6 +444,10 @@ class SessionsTest(unittest.TestCase):
                             ):
                                 self.assertIn(phrase, res.stdout)
                             self.assertNotIn("unsupported/unrendered marker", res.stdout)
+                            heading = "## Side chats (role user = learner, role assistant = side-chat reply)"
+                            section = res.stdout.split(heading, 1)[1].split("\n## ", 1)[0]
+                            self.assertIn("Why does the interval need to be closed?", section)
+                            self.assertNotIn("**sideChats**", res.stdout)
             self.assertEqual(before, snapshot(root))
             self.assertEqual(path.stat().st_mtime_ns, before_mtime)
 
